@@ -44,3 +44,10 @@ func (s *FolderService) GetFolders(userID string) ([]*domain.Folder, error) {
 func (s *FolderService) DeleteFolder(userID, folderID string) error {
 	return s.repo.DeleteFolder(userID, folderID)
 }
+
+func (s *FolderService) RenameFolder(userID, folderID, name string) error {
+	if name == "" {
+		return errors.New("folder name cannot be empty")
+	}
+	return s.repo.RenameFolder(userID, folderID, name)
+}

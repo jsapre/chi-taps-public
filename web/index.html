@@ -82,7 +82,10 @@
                 <div id="editor-empty" class="empty-state">Select a note to view or edit</div>
                 <div id="editor-content" class="hidden">
                     <div class="editor-header">
-                        <input type="text" id="note-title" placeholder="Title">
+                        <div style="flex: 1;">
+                            <input type="text" id="note-title" placeholder="Title">
+                            <input type="text" id="note-keywords" placeholder="Keywords (comma separated)" style="font-size: 0.9rem; margin-top: 5px; color: #69699b; border: none; outline: none; width: 100%; background: transparent;">
+                        </div>
                         <div class="meta">
                             <span id="note-date"></span>
                             <button id="btn-delete-note" class="danger">Delete</button>

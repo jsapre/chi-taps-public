@@ -28,6 +28,7 @@ const app = {
     moveFolderSelect: document.getElementById('move-folder-select'),
     btnConfirmMove: document.getElementById('btn-confirm-move'),
     btnCancelMove: document.getElementById('btn-cancel-move'),
+    noteKeywords: document.getElementById('note-keywords'),
 };
 
 let selectedNoteIDs = new Set();
@@ -113,15 +114,69 @@ function renderFolders(folders) {
     app.folderList.innerHTML = '';
     folders.forEach(f => {
         const li = document.createElement('li');
-        li.innerText = f.name;
         li.dataset.id = f.id;
         li.onclick = () => selectFolder(f.id);
         if (f.id === currentFolderID) li.classList.add('active');
 
-        // Delete button (right click or small icon? keep simple for now)
-        // Advanced: Context menu
+        li.innerHTML = `
+            <div class="folder-item">
+                <span>${f.name}</span>
+                <div class="folder-actions">
+                    <button class="btn-rename-folder" title="Rename" style="font-size: 0.8rem;">✏️</button>
+                    <button class="btn-delete-folder" title="Delete" style="font-size: 0.8rem;">🗑️</button>
+                </div>
+            </div>
+        `;
+
+        li.querySelector('.btn-rename-folder').onclick = (e) => {
+            e.stopPropagation();
+            renameFolder(f.id, f.name);
+        };
+        li.querySelector('.btn-delete-folder').onclick = (e) => {
+            e.stopPropagation();
+            deleteFolder(f.id, f.name);
+        };
+
         app.folderList.appendChild(li);
     });
+}
+
+async function renameFolder(id, oldName) {
+    const newName = prompt("Enter new folder name:", oldName);
+    if (!newName || newName === oldName) return;
+
+    const res = await fetch(`${API_BASE}/folders/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: newName }),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        }
+    });
+
+    if (res.status === 409) return alert("Folder name already exists");
+    if (!res.ok) return alert("Failed to rename folder");
+
+    loadFolders();
+}
+
+async function deleteFolder(id, name) {
+    if (!confirm(`Are you sure you want to delete folder "${name}"? This will delete all notes within it.`)) return;
+
+    const res = await fetch(`${API_BASE}/folders/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+
+    if (!res.ok) return alert("Failed to delete folder");
+
+    if (currentFolderID === id) {
+        currentFolderID = null;
+        currentNoteID = null;
+        renderEditorState();
+        app.noteList.innerHTML = '';
+    }
+    loadFolders();
 }
 
 function selectFolder(id) {
@@ -340,6 +395,7 @@ async function selectNote(listNote) {
         app.noteBody.value = note.body_text || '';
     }
 
+    app.noteKeywords.value = note.keywords || '';
     app.noteDate.innerText = new Date(note.created_at).toLocaleString();
 }
 
@@ -394,7 +450,8 @@ function autoSave() {
             method: 'PATCH',
             body: JSON.stringify({
                 title: app.noteTitle.value,
-                body_text: app.noteBody.value
+                body_text: app.noteBody.value,
+                keywords: app.noteKeywords.value
             }),
             headers: {
                 'Content-Type': 'application/json',
@@ -506,6 +563,7 @@ document.getElementById('btn-clear-search').onclick = () => {
 
 app.noteTitle.oninput = autoSave;
 app.noteBody.oninput = autoSave;
+app.noteKeywords.oninput = autoSave;
 
 app.btnMoveSelected.onclick = openMoveModal;
 app.btnCancelMove.onclick = () => app.moveModal.classList.add('hidden');

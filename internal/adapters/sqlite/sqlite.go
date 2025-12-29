@@ -308,6 +308,20 @@ func (a *Adapter) DeleteFolder(userID, folderID string) error {
 	})
 }
 
+func (a *Adapter) RenameFolder(userID, folderID, name string) error {
+	shard := a.GetShard(userID)
+	return shard.Worker.ExecSync(func() error {
+		_, err := shard.ReadDB.Exec("UPDATE folders SET name = ? WHERE id = ? AND user_id = ?", name, folderID, userID)
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				return domain.ErrDuplicateFolderName
+			}
+			return err
+		}
+		return nil
+	})
+}
+
 // Implement NoteRepository
 
 func (a *Adapter) CreateNote(note *domain.Note) error {

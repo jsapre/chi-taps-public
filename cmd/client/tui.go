@@ -79,7 +79,7 @@ func (t *TUIApp) showRegister() {
 
 func (t *TUIApp) showFolders() {
 	list := tview.NewList().SetMainTextColor(tview.Styles.PrimaryTextColor)
-	list.SetBorder(true).SetTitle(" Folders (Press 'n' for New, 'd' for Delete) ").SetTitleAlign(tview.AlignLeft)
+	list.SetBorder(true).SetTitle(" Folders (Press 'n' New, 'r' Rename, 'd' Delete) ").SetTitleAlign(tview.AlignLeft)
 
 	refresh := func() {
 		list.Clear()
@@ -104,6 +104,15 @@ func (t *TUIApp) showFolders() {
 	list.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Rune() == 'n' {
 			t.showNewFolder(refresh)
+			return nil
+		}
+		if event.Rune() == 'r' {
+			index := list.GetCurrentItem()
+			mainText, folderID := list.GetItemText(index)
+			if folderID == "Press to exit" {
+				return event
+			}
+			t.showRenameFolder(folderID, mainText, refresh)
 			return nil
 		}
 		if event.Rune() == 'd' {
@@ -151,6 +160,31 @@ func (t *TUIApp) showNewFolder(onDone func()) {
 	form.SetBorder(true).SetTitle(" New Folder ").SetTitleAlign(tview.AlignCenter)
 
 	t.Pages.AddPage("new_folder", t.center(form, 40, 7), true, true)
+}
+
+func (t *TUIApp) showRenameFolder(id, oldName string, onDone func()) {
+	var name = oldName
+	form := tview.NewForm()
+	form.AddInputField("New Name", oldName, 20, nil, func(text string) { name = text })
+	form.AddButton("Rename", func() {
+		if name == "" {
+			t.showError("Name cannot be empty")
+			return
+		}
+		err := t.Client.RenameFolder(id, name)
+		if err != nil {
+			t.showError(err.Error())
+			return
+		}
+		t.Pages.RemovePage("rename_folder")
+		onDone()
+	})
+	form.AddButton("Cancel", func() {
+		t.Pages.RemovePage("rename_folder")
+	})
+	form.SetBorder(true).SetTitle(" Rename Folder ").SetTitleAlign(tview.AlignCenter)
+
+	t.Pages.AddPage("rename_folder", t.center(form, 40, 7), true, true)
 }
 
 func (t *TUIApp) showNotes(folderID string, folderName string) {
@@ -389,10 +423,54 @@ func (t *TUIApp) showNoteDetail(noteID string) {
 
 	// Wrap in a flex to add instructions at bottom
 	flex := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(textView, 0, 1, true).
-		AddItem(tview.NewTextView().SetText("Press ESC or Enter to go back"), 1, 0, false)
+		AddItem(textView, 0, 1, true)
+
+	if note.IsBinary {
+		flex.AddItem(tview.NewButton("Download File (Press 'd')").SetSelectedFunc(func() {
+			t.downloadNote(note)
+		}), 1, 0, false)
+	}
+
+	instruction := "Press ESC or Enter to go back"
+	if note.IsBinary {
+		instruction += " | Press 'd' to Download"
+	}
+	flex.AddItem(tview.NewTextView().SetText(instruction), 1, 0, false)
+
+	if note.IsBinary {
+		flex.SetInputCapture(func(event *tcell.EventKey) *tcell.EventKey {
+			if event.Rune() == 'd' {
+				t.downloadNote(note)
+				return nil
+			}
+			return event
+		})
+	}
 
 	t.Pages.AddPage("note_detail", flex, true, true)
+}
+
+func (t *TUIApp) downloadNote(note *domain.Note) {
+	path := note.Title
+	// Naive prompt for path? For TUI, let's just save to current dir or ask.
+	// Let's use a simple input form.
+	var savePath = path
+	form := tview.NewForm()
+	form.AddInputField("Save As", path, 40, nil, func(text string) { savePath = text })
+	form.AddButton("Download", func() {
+		err := os.WriteFile(savePath, note.BodyBinary, 0644)
+		if err != nil {
+			t.showError("Failed to save file: " + err.Error())
+			return
+		}
+		t.Pages.RemovePage("download_prompt")
+		t.showSuccess("File saved to "+savePath, nil)
+	})
+	form.AddButton("Cancel", func() {
+		t.Pages.RemovePage("download_prompt")
+	})
+	form.SetBorder(true).SetTitle(" Download File ").SetTitleAlign(tview.AlignCenter)
+	t.Pages.AddPage("download_prompt", t.center(form, 50, 7), true, true)
 }
 
 func (t *TUIApp) showError(msg string) {

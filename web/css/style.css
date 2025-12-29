@@ -27,6 +27,27 @@ button {
     cursor: pointer;
     border: none;
     background: none;
+    transition: opacity 0.2s;
+}
+
+button:hover {
+    opacity: 0.7;
+}
+
+.folder-actions {
+    display: flex;
+    gap: 5px;
+    visibility: hidden;
+}
+
+li:hover .folder-actions {
+    visibility: visible;
+}
+
+.folder-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
 }
 
 input,
@@ -115,26 +136,33 @@ textarea {
 .sidebar-folders {
     width: 250px;
     background: var(--light-bg);
-    border-right: 1px solid var(--border);
+    border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
+    margin: 10px;
+    border-radius: 8px;
 }
 
 .sidebar-notes {
     width: 300px;
     background: var(--white);
-    border-right: 1px solid var(--border);
+    border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
+    margin: 10px 10px 10px 0;
+    border-radius: 8px;
 }
 
 .note-editor {
     flex: 1;
     background: var(--white);
+    border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     padding: 2rem;
     position: relative;
+    margin: 10px 10px 10px 0;
+    border-radius: 8px;
 }
 
 .header {
@@ -162,7 +190,10 @@ textarea {
 
 .search-box {
     padding: 0.5rem;
-    border-bottom: 1px solid var(--border);
+    border: 1px solid var(--border);
+    margin: 5px;
+    border-radius: 4px;
+    background: #fafafa;
 }
 
 .search-box input {
@@ -192,6 +223,7 @@ li:hover {
 li.active {
     background: var(--selected);
     border-left: 4px solid var(--primary);
+    font-weight: bold;
 }
 
 li .title {
@@ -228,6 +260,8 @@ li .preview {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border);
 }
 
 #note-title {

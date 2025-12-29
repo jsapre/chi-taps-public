@@ -16,7 +16,7 @@ type FolderRepository interface {
 	GetFolders(userID string) ([]*domain.Folder, error)
 	GetFolder(userID, folderID string) (*domain.Folder, error)
 	DeleteFolder(userID, folderID string) error
-	// UpdateFolder? - Keeping it simple for CRUD unless requested more
+	RenameFolder(userID, folderID, name string) error
 }
 
 type NoteRepository interface {
@@ -49,5 +49,5 @@ type FolderService interface {
 	CreateFolder(name, userID string) (*domain.Folder, error)
 	GetFolders(userID string) ([]*domain.Folder, error)
 	DeleteFolder(userID, folderID string) error
-	// Could add more like RenameFolder
+	RenameFolder(userID, folderID, name string) error
 }

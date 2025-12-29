@@ -180,6 +180,58 @@ func (c *APIClient) DeleteFolder(id string) error {
 	return nil
 }
 
+func (c *APIClient) RenameFolder(id, name string) error {
+	reqBody, _ := json.Marshal(map[string]string{
+		"name": name,
+	})
+
+	req, _ := http.NewRequest(http.MethodPatch, c.BaseURL+"/folders/"+id, bytes.NewBuffer(reqBody))
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("failed to rename folder: %s", string(body))
+	}
+	return nil
+}
+
+func (c *APIClient) CreateBinaryNote(title, folderID, mimeType, base64Data string) error {
+	note := &domain.Note{
+		Title:      title,
+		FolderID:   folderID,
+		IsBinary:   true,
+		MimeType:   mimeType,
+		BodyBinary: []byte(base64Data), // JSON marshaller will Base64 encode it if it's []byte
+	}
+	// Wait, the domain object has BodyBinary as []byte.
+	// The API expects base64 string "body_binary": "...", but Go's json.Marshal handles []byte as Base64 string automatically.
+
+	reqBody, _ := json.Marshal(note)
+
+	req, _ := http.NewRequest(http.MethodPost, c.BaseURL+"/notes", bytes.NewBuffer(reqBody))
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("failed to create binary note: %s", string(body))
+	}
+	return nil
+}
+
 func (c *APIClient) SearchNotes(params domain.SearchParams) ([]domain.Note, error) {
 	url := c.BaseURL + "/notes?"
 	if params.Query != "" {

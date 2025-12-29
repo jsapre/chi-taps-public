@@ -204,6 +204,54 @@
             "description": "Unauthorized"
           }
         }
+      },
+      "patch": {
+        "summary": "Rename a folder",
+        "operationId": "renameFolder",
+        "tags": [
+          "Folders"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder renamed"
+          },
+          "409": {
+            "description": "Duplicate folder name"
+          }
+        }
       }
     },
     "/notes": {

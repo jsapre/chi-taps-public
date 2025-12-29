@@ -96,6 +96,8 @@ func main() {
 			folderHandler.CreateFolder(w, r)
 		case http.MethodDelete:
 			folderHandler.DeleteFolder(w, r)
+		case http.MethodPatch:
+			folderHandler.RenameFolder(w, r)
 		default:
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 		}
