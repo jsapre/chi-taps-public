@@ -1,0 +1,493 @@
+package sqlite
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"log"
+	"strings"
+
+	"tnchi.com/goweb/config"
+	"tnchi.com/goweb/internal/core/domain"
+
+	// "tnchi.com/goweb/internal/core/ports" // This package implements ports
+
+	_ "github.com/mattn/go-sqlite3"
+)
+
+var UserShardCache map[string]*Shard = make(map[string]*Shard)
+
+// Task and ShardWorker are internal details of this adapter
+type Task func() error
+
+type ShardWorker struct {
+	tasks chan Task
+	quit  chan struct{}
+}
+
+func NewShardWorker(bufferSize int) *ShardWorker {
+	w := &ShardWorker{
+		tasks: make(chan Task, bufferSize),
+		quit:  make(chan struct{}),
+	}
+	go w.process()
+	return w
+}
+
+func (w *ShardWorker) process() {
+	for {
+		select {
+		case task := <-w.tasks:
+			_ = task()
+		case <-w.quit:
+			return
+		}
+	}
+}
+
+func (w *ShardWorker) ExecSync(fn func() error) error {
+	resultChan := make(chan error, 1)
+	w.tasks <- func() error {
+		err := fn()
+		resultChan <- err
+		return err
+	}
+	return <-resultChan
+}
+
+func (w *ShardWorker) Stop() {
+	close(w.quit)
+}
+
+type Shard struct {
+	ReadDB *sql.DB
+	Worker *ShardWorker
+}
+
+type Adapter struct {
+	shards []*Shard
+}
+
+func NewAdapter(cfg *config.Config) (*Adapter, error) {
+	var shards []*Shard
+
+	for _, path := range cfg.DBPaths {
+		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_busy_timeout=5000", path)
+		db, err := sql.Open("sqlite3", dsn)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open db %s: %w", path, err)
+		}
+
+		if err := db.Ping(); err != nil {
+			return nil, fmt.Errorf("failed to ping db %s: %w", path, err)
+		}
+
+		shards = append(shards, &Shard{
+			ReadDB: db,
+			Worker: NewShardWorker(100),
+		})
+	}
+
+	adapter := &Adapter{shards: shards}
+	if err := adapter.initSchema(); err != nil {
+		return nil, err
+	}
+
+	return adapter, nil
+}
+
+func (a *Adapter) Close() {
+	for _, s := range a.shards {
+		s.Worker.Stop()
+		s.ReadDB.Close()
+	}
+}
+
+func (a *Adapter) initSchema() error {
+	schema := `
+	CREATE TABLE IF NOT EXISTS users (
+		id TEXT PRIMARY KEY,
+		username TEXT UNIQUE NOT NULL,
+		password_hash TEXT NOT NULL,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS folders (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		name TEXT NOT NULL,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		UNIQUE(user_id, name)
+	);
+
+	CREATE TABLE IF NOT EXISTS notes (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		folder_id TEXT,
+		title TEXT,
+		body_text TEXT,
+		body_binary BLOB,
+		mime_type TEXT,
+		is_binary BOOLEAN DEFAULT 0,
+		keywords TEXT,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY(folder_id) REFERENCES folders(id) ON DELETE CASCADE
+	);
+
+	CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body_text, keywords, content='notes', content_rowid='id');
+	`
+	triggerSchema := `
+	CREATE TRIGGER IF NOT EXISTS notes_ai AFTER INSERT ON notes BEGIN
+	  INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES (new.rowid, new.title, new.body_text, new.keywords);
+	END;
+	CREATE TRIGGER IF NOT EXISTS notes_ad AFTER DELETE ON notes BEGIN
+	  INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', old.rowid, old.title, old.body_text, old.keywords);
+	END;
+	CREATE TRIGGER IF NOT EXISTS notes_au AFTER UPDATE ON notes BEGIN
+	  INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', old.rowid, old.title, old.body_text, old.keywords);
+	  INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES (new.rowid, new.title, new.body_text, new.keywords);
+	END;
+	`
+
+	// Simple migration to add folder_id if it doesn't exist
+	migrationFolderID := `ALTER TABLE notes ADD COLUMN folder_id TEXT`
+	migrationMimeType := `ALTER TABLE notes ADD COLUMN mime_type TEXT`
+	migrationFolderUnique := `CREATE UNIQUE INDEX IF NOT EXISTS idx_folders_user_name ON folders(user_id, name)`
+
+	for i, shard := range a.shards {
+		// Enable foreign keys for this connection
+		if _, err := shard.ReadDB.Exec("PRAGMA foreign_keys = ON;"); err != nil {
+			return fmt.Errorf("failed to enable foreign keys on shard %d: %w", i, err)
+		}
+
+		if _, err := shard.ReadDB.Exec(schema); err != nil {
+			return fmt.Errorf("init schema shard %d failed: %w", i, err)
+		}
+
+		// Attempt migration, ignore error if column potentially exists (naive)
+		// meaningful error handling suppressed for MVP dev speed
+		_, _ = shard.ReadDB.Exec(migrationFolderID)
+		_, _ = shard.ReadDB.Exec(migrationMimeType)
+		_, _ = shard.ReadDB.Exec(migrationFolderUnique)
+
+		if _, err := shard.ReadDB.Exec(triggerSchema); err != nil {
+			return fmt.Errorf("init triggers shard %d failed: %w", i, err)
+		}
+	}
+	return nil
+}
+
+// GetShard returns a shard for a given key using a simple hash function.
+// It uses a cache to avoid repeated calculations for the same key.
+func (a *Adapter) GetShard(key string) *Shard {
+	if shard, ok := UserShardCache[key]; ok {
+		return shard
+	}
+	h := fnv.New64a()
+	h.Write([]byte(key))
+	idx := h.Sum64() % uint64(len(a.shards))
+	shard := a.shards[idx]
+	UserShardCache[key] = shard
+	log.Printf("Shard for %s: %d", key, idx)
+	return shard
+}
+
+// Implement UserRepository
+
+func (a *Adapter) CreateUser(user *domain.User) error {
+	// Check uniqueness across system?
+	// Naive check across all shards for MVP.
+	exists, err := a.GetByUsername(user.Username)
+	if err != nil {
+		return err
+	}
+	if exists != nil {
+		return errors.New("username already taken")
+	}
+
+	shard := a.GetShard(user.ID) // Write User to shard based on ID
+	return shard.Worker.ExecSync(func() error {
+		query := `INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)`
+		_, err := shard.ReadDB.Exec(query, user.ID, user.Username, user.PasswordHash, user.CreatedAt)
+		return err
+	})
+}
+
+func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
+	for _, shard := range a.shards {
+		var u domain.User
+		row := shard.ReadDB.QueryRow("SELECT id, username, password_hash, created_at FROM users WHERE username = ?", username)
+		err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt)
+		if err == nil {
+			return &u, nil
+		}
+		if err != sql.ErrNoRows {
+			return nil, err
+		}
+	}
+	return nil, nil // Not found
+}
+
+func (a *Adapter) GetByID(id string) (*domain.User, error) {
+	shard := a.GetShard(id)
+	var u domain.User
+	row := shard.ReadDB.QueryRow("SELECT id, username, password_hash, created_at FROM users WHERE id = ?", id)
+	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &u, nil
+}
+
+// Implement FolderRepository
+
+func (a *Adapter) CreateFolder(folder *domain.Folder) error {
+	shard := a.GetShard(folder.UserID)
+	return shard.Worker.ExecSync(func() error {
+		query := `INSERT INTO folders (id, user_id, name, created_at) VALUES (?, ?, ?, ?)`
+		_, err := shard.ReadDB.Exec(query, folder.ID, folder.UserID, folder.Name, folder.CreatedAt)
+		if err != nil {
+			// Check for UNIQUE constraint violation
+			if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+				return domain.ErrDuplicateFolderName
+			}
+			return err
+		}
+		return nil
+	})
+}
+
+func (a *Adapter) GetFolders(userID string) ([]*domain.Folder, error) {
+	shard := a.GetShard(userID)
+	rows, err := shard.ReadDB.Query("SELECT id, user_id, name, created_at FROM folders WHERE user_id = ?", userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var folders []*domain.Folder
+	for rows.Next() {
+		var f domain.Folder
+		if err := rows.Scan(&f.ID, &f.UserID, &f.Name, &f.CreatedAt); err != nil {
+			return nil, err
+		}
+		folders = append(folders, &f)
+	}
+	return folders, nil
+}
+
+func (a *Adapter) GetFolder(userID, folderID string) (*domain.Folder, error) {
+	shard := a.GetShard(userID)
+	row := shard.ReadDB.QueryRow("SELECT id, user_id, name, created_at FROM folders WHERE id = ? AND user_id = ?", folderID, userID)
+	var f domain.Folder
+	err := row.Scan(&f.ID, &f.UserID, &f.Name, &f.CreatedAt)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &f, nil
+}
+
+func (a *Adapter) DeleteFolder(userID, folderID string) error {
+	shard := a.GetShard(userID)
+	return shard.Worker.ExecSync(func() error {
+		// Transaction or assume notes are handled by app logic?
+		// For safety, let's delete notes or expect them to be empty.
+		// Detailed requirement not specified, assuming cascade or pre-check.
+		// Let's just delete the folder. Foreign key might constrain if enforced.
+		// SQLite FKs are disabled by default unless PRAGMA foreign_keys = ON;
+		// Assuming simple delete for now.
+		_, err := shard.ReadDB.Exec("DELETE FROM folders WHERE id = ? AND user_id = ?", folderID, userID)
+		return err
+	})
+}
+
+// Implement NoteRepository
+
+func (a *Adapter) CreateNote(note *domain.Note) error {
+	shard := a.GetShard(note.UserID)
+	return shard.Worker.ExecSync(func() error {
+		query := `INSERT INTO notes (id, folder_id, user_id, title, body_text, body_binary, mime_type, is_binary, keywords, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		_, err := shard.ReadDB.Exec(query, note.ID, note.FolderID, note.UserID, note.Title, note.BodyText, note.BodyBinary, note.MimeType, note.IsBinary, note.Keywords, note.CreatedAt)
+		return err
+	})
+}
+
+func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) error {
+	shard := a.GetShard(userID)
+	return shard.Worker.ExecSync(func() error {
+		query := "UPDATE notes SET "
+		args := []interface{}{}
+
+		if v, ok := updates["title"]; ok {
+			query += "title = ?, "
+			args = append(args, v)
+		}
+		if v, ok := updates["body_text"]; ok {
+			query += "body_text = ?, "
+			args = append(args, v)
+		}
+		if v, ok := updates["keywords"]; ok {
+			query += "keywords = ?, "
+			args = append(args, v)
+		}
+
+		if len(args) == 0 {
+			return nil
+		}
+		query = query[:len(query)-2]
+
+		query += " WHERE id = ? AND user_id = ?"
+		args = append(args, noteID, userID)
+
+		_, err := shard.ReadDB.Exec(query, args...)
+		return err
+	})
+}
+
+func (a *Adapter) Delete(userID, noteID string) error {
+	shard := a.GetShard(userID)
+	return shard.Worker.ExecSync(func() error {
+		_, err := shard.ReadDB.Exec("DELETE FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
+		return err
+	})
+}
+
+func (a *Adapter) Get(userID, noteID string) (*domain.Note, error) {
+	shard := a.GetShard(userID)
+	row := shard.ReadDB.QueryRow("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), body_text, body_binary, COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
+
+	var n domain.Note
+	err := row.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.BodyText, &n.BodyBinary, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil // Return nil if not found
+		}
+		return nil, err
+	}
+	return &n, nil
+}
+
+func (a *Adapter) GetByFolder(userID, folderID string) ([]*domain.Note, error) {
+	shard := a.GetShard(userID)
+	rows, err := shard.ReadDB.Query("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE folder_id = ? AND user_id = ?", folderID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var notes []*domain.Note
+	for rows.Next() {
+		var n domain.Note
+		if err := rows.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt); err != nil {
+			return nil, err
+		}
+		notes = append(notes, &n)
+	}
+	return notes, nil
+}
+
+func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
+	shard := a.GetShard(params.UserID)
+
+	var rows *sql.Rows
+	var err error
+
+	// If using FTS, we might skip DATE filtering in the FTS query itself for simplicity, or we filter in memory, or use a complex query.
+	// For MVP, if Query is present, we use FTS. If Date params are present, we might need a regular query or a JOIN with date filtering.
+	// The provided code had split logic. Let's merge or refine.
+
+	if params.Query != "" {
+		// FTS + basic filtering
+		query := `SELECT n.id, COALESCE(n.folder_id, ''), n.user_id, COALESCE(n.title, ''), COALESCE(n.mime_type, ''), n.is_binary, COALESCE(n.keywords, ''), n.created_at 
+				  FROM notes n 
+				  JOIN notes_fts f ON n.rowid = f.rowid 
+				  WHERE notes_fts MATCH ? AND n.user_id = ?`
+		args := []interface{}{params.Query, params.UserID}
+
+		if params.StartDate != nil {
+			query += " AND n.created_at >= ?"
+			args = append(args, *params.StartDate)
+		}
+		if params.EndDate != nil {
+			query += " AND n.created_at <= ?"
+			args = append(args, *params.EndDate)
+		}
+
+		rows, err = shard.ReadDB.Query(query, args...)
+	} else {
+		// Regular matching
+		query := `SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE user_id = ?`
+		args := []interface{}{params.UserID}
+
+		if params.Keyword != "" {
+			query += " AND keywords LIKE ?"
+			args = append(args, "%"+params.Keyword+"%")
+		}
+
+		if params.StartDate != nil {
+			query += " AND created_at >= ?"
+			args = append(args, *params.StartDate)
+		}
+		if params.EndDate != nil {
+			query += " AND created_at <= ?"
+			args = append(args, *params.EndDate)
+		}
+
+		rows, err = shard.ReadDB.Query(query, args...)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var results []*domain.Note
+	for rows.Next() {
+		var n domain.Note
+		if err := rows.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt); err != nil {
+			return nil, err
+		}
+		results = append(results, &n)
+	}
+	return results, nil
+}
+
+func (a *Adapter) MoveNotes(userID string, noteIDs []string, destFolderID string) error {
+	shard := a.GetShard(userID)
+	return shard.Worker.ExecSync(func() error {
+		// Verify destination folder belongs to user
+		var count int
+		err := shard.ReadDB.QueryRow("SELECT COUNT(*) FROM folders WHERE id = ? AND user_id = ?", destFolderID, userID).Scan(&count)
+		if err != nil {
+			return err
+		}
+		if count == 0 {
+			return errors.New("destination folder not found or access denied")
+		}
+
+		// Prepare batch update
+		query := "UPDATE notes SET folder_id = ? WHERE id IN ("
+		args := []interface{}{destFolderID}
+		for i, id := range noteIDs {
+			if i > 0 {
+				query += ","
+			}
+			query += "?"
+			args = append(args, id)
+		}
+		query += ") AND user_id = ?"
+		args = append(args, userID)
+
+		_, err = shard.ReadDB.Exec(query, args...)
+		return err
+	})
+}
+
+// End of Adapter

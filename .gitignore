@@ -1,0 +1,14 @@
+# Binaries
+main
+/client
+server
+dist/
+build/
+release*
+# User Specific
+.env
+data/
+**/logs/
+**/*.log
+config.json
+

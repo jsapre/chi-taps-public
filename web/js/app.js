@@ -1,0 +1,515 @@
+const API_BASE = '';
+let token = localStorage.getItem('token');
+let currentFolderID = null;
+let currentNoteID = null;
+let saveTimeout = null;
+
+// DOM Elements
+const app = {
+    authOverlay: document.getElementById('auth-overlay'),
+    mainLayout: document.getElementById('main-layout'),
+    loginForm: document.getElementById('form-login'),
+    registerForm: document.getElementById('form-register'),
+    tabLogin: document.getElementById('tab-login'),
+    tabRegister: document.getElementById('tab-register'),
+    folderList: document.getElementById('folder-list'),
+    noteList: document.getElementById('note-list'),
+    editorEmpty: document.getElementById('editor-empty'),
+    editorContent: document.getElementById('editor-content'),
+    noteTitle: document.getElementById('note-title'),
+    noteBody: document.getElementById('note-body'),
+    noteDate: document.getElementById('note-date'),
+    saveStatus: document.getElementById('save-status'),
+    searchInput: document.getElementById('search-input'),
+    fileInput: document.getElementById('note-file-input'),
+    btnUpload: document.getElementById('btn-upload-note'),
+    btnMoveSelected: document.getElementById('btn-move-selected'),
+    moveModal: document.getElementById('move-modal'),
+    moveFolderSelect: document.getElementById('move-folder-select'),
+    btnConfirmMove: document.getElementById('btn-confirm-move'),
+    btnCancelMove: document.getElementById('btn-cancel-move'),
+};
+
+let selectedNoteIDs = new Set();
+let allFolders = [];
+
+function logout() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('username');
+    token = null;
+    currentFolderID = null;
+    currentNoteID = null;
+    selectedNoteIDs.clear();
+    updateMoveButtonVisibility();
+    checkAuth();
+}
+
+// Auth Logic
+// Auth Logic
+function checkAuth() {
+    if (token) {
+        app.authOverlay.classList.add('hidden');
+        app.mainLayout.classList.remove('hidden');
+        document.getElementById('user-display').innerText = localStorage.getItem('username') || 'User';
+        loadFolders();
+    } else {
+        app.authOverlay.classList.remove('hidden');
+        app.mainLayout.classList.add('hidden');
+        app.moveModal.classList.add('hidden');
+    }
+}
+
+async function login(username, password) {
+    try {
+        const res = await fetch(`${API_BASE}/login`, {
+            method: 'POST',
+            body: JSON.stringify({ username, password }),
+            headers: { 'Content-Type': 'application/json' }
+        });
+        if (!res.ok) throw new Error('Login failed');
+        const data = await res.json();
+        token = data.token;
+        localStorage.setItem('token', token);
+        localStorage.setItem('username', data.username);
+        checkAuth();
+    } catch (e) {
+        document.getElementById('auth-error').innerText = e.message;
+    }
+}
+
+async function register(username, password) {
+    try {
+        const res = await fetch(`${API_BASE}/register`, {
+            method: 'POST',
+            body: JSON.stringify({ username, password }),
+            headers: { 'Content-Type': 'application/json' }
+        });
+        if (!res.ok) throw new Error('Registration failed');
+        // Auto login
+        await login(username, password);
+    } catch (e) {
+        document.getElementById('auth-error').innerText = e.message;
+    }
+}
+
+// Folders
+async function loadFolders() {
+    const res = await fetch(`${API_BASE}/folders`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (res.status === 401) {
+        logout();
+        return;
+    }
+    const folders = await res.json();
+    allFolders = folders || [];
+    renderFolders(allFolders);
+    if (allFolders.length > 0 && !currentFolderID) {
+        selectFolder(allFolders[0].id);
+    }
+}
+
+function renderFolders(folders) {
+    app.folderList.innerHTML = '';
+    folders.forEach(f => {
+        const li = document.createElement('li');
+        li.innerText = f.name;
+        li.dataset.id = f.id;
+        li.onclick = () => selectFolder(f.id);
+        if (f.id === currentFolderID) li.classList.add('active');
+
+        // Delete button (right click or small icon? keep simple for now)
+        // Advanced: Context menu
+        app.folderList.appendChild(li);
+    });
+}
+
+function selectFolder(id) {
+    currentFolderID = id;
+    currentNoteID = null;
+
+    // Update UI active state
+    Array.from(app.folderList.children).forEach(li => {
+        li.classList.toggle('active', li.dataset.id === id);
+    });
+
+    // loadNotes(id); // Calling selectFolder implies loading.
+    loadNotes(id);
+    renderEditorState();
+}
+
+function highlightFolder(id) {
+    currentFolderID = id;
+    Array.from(app.folderList.children).forEach(li => {
+        li.classList.toggle('active', li.dataset.id === id);
+    });
+}
+
+async function createFolder() {
+    const name = prompt("Folder Name:");
+    if (!name) return;
+    const res = await fetch(`${API_BASE}/folders`, {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        }
+    });
+
+    if (res.status === 409) {
+        alert("A folder with this name already exists.");
+        return;
+    }
+
+    if (!res.ok) {
+        alert("Failed to create folder");
+        return;
+    }
+    loadFolders();
+}
+
+// Notes
+async function loadNotes(folderID, searchParams = {}) {
+    let url = `${API_BASE}/notes?`;
+    if (folderID) url += `folder_id=${folderID}&`;
+
+    if (searchParams.q) url += `q=${encodeURIComponent(searchParams.q)}&`;
+    if (searchParams.keyword) url += `keyword=${encodeURIComponent(searchParams.keyword)}&`;
+    if (searchParams.start_date) url += `start_date=${encodeURIComponent(searchParams.start_date)}T00:00:00Z&`; // Append time for RFC3339
+    if (searchParams.end_date) url += `end_date=${encodeURIComponent(searchParams.end_date)}T23:59:59Z&`;
+
+    const res = await fetch(url, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok) {
+        if (res.status === 401) {
+            logout();
+            return;
+        }
+        console.error("Load Notes Failed", res.status);
+        return;
+    }
+    const notes = await res.json();
+    selectedNoteIDs.clear();
+    updateMoveButtonVisibility();
+    renderNotes(notes || []);
+}
+
+function renderNotes(notes) {
+    app.noteList.innerHTML = '';
+    notes.forEach(n => {
+        const li = document.createElement('li');
+        li.dataset.id = n.id;
+        if (n.id === currentNoteID) li.classList.add('active');
+
+        const icon = n.is_binary ? '📎 ' : '';
+        li.innerHTML = `
+            <div class="note-item-content">
+                <input type="checkbox" class="note-checkbox" data-id="${n.id}">
+                <div style="flex:1">
+                    <span class="title">${icon}${n.title || 'Untitled'}</span>
+                    <span style="font-size: 0.7rem; color: #aaa;">${new Date(n.created_at).toLocaleDateString()}</span>
+                </div>
+            </div>
+        `;
+
+        // Selection logic
+        const cb = li.querySelector('.note-checkbox');
+        cb.checked = selectedNoteIDs.has(n.id);
+        cb.onclick = (e) => {
+            e.stopPropagation();
+            if (cb.checked) selectedNoteIDs.add(n.id);
+            else selectedNoteIDs.delete(n.id);
+            updateMoveButtonVisibility();
+        };
+
+        li.onclick = () => selectNote(n);
+        app.noteList.appendChild(li);
+    });
+}
+
+function updateMoveButtonVisibility() {
+    if (selectedNoteIDs.size > 0) {
+        app.btnMoveSelected.classList.remove('hidden');
+    } else {
+        app.btnMoveSelected.classList.add('hidden');
+    }
+}
+
+async function openMoveModal() {
+    app.moveFolderSelect.innerHTML = '';
+    allFolders.forEach(f => {
+        const opt = document.createElement('option');
+        opt.value = f.id;
+        opt.innerText = f.name;
+        // Don't disable current folder as user might be moving from search results
+        app.moveFolderSelect.appendChild(opt);
+    });
+    app.moveModal.classList.remove('hidden');
+}
+
+async function moveSelectedNotes() {
+    const destFolderID = app.moveFolderSelect.value;
+    if (!destFolderID) return;
+
+    try {
+        const res = await fetch(`${API_BASE}/notes/move`, {
+            method: 'POST',
+            body: JSON.stringify({
+                note_ids: Array.from(selectedNoteIDs),
+                dest_folder_id: destFolderID
+            }),
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        if (!res.ok) throw new Error('Failed to move notes');
+
+        app.moveModal.classList.add('hidden');
+        selectedNoteIDs.clear();
+        updateMoveButtonVisibility();
+
+        // Reload current view
+        if (currentFolderID) {
+            loadNotes(currentFolderID);
+        } else {
+            // Global search reload (trigger search again)
+            document.getElementById('btn-search').click();
+        }
+        alert('Notes moved successfully');
+    } catch (e) {
+        alert(e.message);
+    }
+}
+
+
+async function selectNote(listNote) {
+    currentNoteID = listNote.id;
+
+    // Fetch full note details to get body/binary content
+    const res = await fetch(`${API_BASE}/notes/${listNote.id}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok) {
+        console.error("Failed to fetch full note details");
+        return;
+    }
+    const note = await res.json();
+
+    // Highlight folder context if exists
+    if (note.folder_id) {
+        highlightFolder(note.folder_id);
+    }
+
+    // Update UI active state in list
+    Array.from(app.noteList.children).forEach(li => {
+        li.classList.toggle('active', li.dataset.id === note.id);
+    });
+
+    // Load into Editor
+    renderEditorState(note);
+    app.noteTitle.value = note.title || '';
+
+    // Binary Handling
+    const binView = document.getElementById('binary-viewer');
+    if (note.is_binary) {
+        app.noteBody.classList.add('hidden');
+        if (!binView) {
+            // Create if missing
+            const div = document.createElement('div');
+            div.id = 'binary-viewer';
+            div.style.padding = '20px';
+            div.style.textAlign = 'center';
+            app.editorContent.querySelector('.editor-header').after(div);
+        }
+        const viewer = document.getElementById('binary-viewer');
+        viewer.classList.remove('hidden');
+        // Create download link
+        // SQLite stores BLOB. Go JSON marshaller encodes nil/[]byte as Base64 string.
+        const mime = note.mime_type || 'application/octet-stream';
+        viewer.innerHTML = `
+            <p>This is a binary file (${mime})</p>
+            <a href="data:${mime};base64,${note.body_binary}" download="${note.title}" style="display:inline-block; margin-top:10px; padding:10px 20px; background:#007bff; color:white; text-decoration:none; border-radius:4px;">Download</a>
+        `;
+    } else {
+        app.noteBody.classList.remove('hidden');
+        if (binView) binView.classList.add('hidden');
+        app.noteBody.value = note.body_text || '';
+    }
+
+    app.noteDate.innerText = new Date(note.created_at).toLocaleString();
+}
+
+async function createNote() {
+    if (!currentFolderID) return alert("Select a folder first");
+
+    const res = await fetch(`${API_BASE}/notes`, {
+        method: 'POST',
+        body: JSON.stringify({
+            title: 'New Note',
+            body_text: '',
+            folder_id: currentFolderID,
+            // user_id handled by backend
+        }),
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        }
+    });
+    if (!res.ok) {
+        alert("Failed to create note");
+        return;
+    }
+    const note = await res.json();
+    // reload notes and select
+    await loadNotes(currentFolderID);
+    selectNote(note); // Note: loadNotes might async replace the list, need to sync better if strict
+    // but for now good enough
+}
+
+function renderEditorState(note) {
+    if (currentNoteID) {
+        app.editorEmpty.classList.add('hidden');
+        app.editorContent.classList.remove('hidden');
+    } else {
+        app.editorEmpty.classList.remove('hidden');
+        app.editorContent.classList.add('hidden');
+    }
+}
+
+// Note Autosave
+function autoSave() {
+    if (!currentNoteID) return;
+    // Skip autosave for binary notes
+    const binView = document.getElementById('binary-viewer');
+    if (binView && !binView.classList.contains('hidden')) return;
+
+    app.saveStatus.innerText = "Saving...";
+    clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(async () => {
+        await fetch(`${API_BASE}/notes/${currentNoteID}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+                title: app.noteTitle.value,
+                body_text: app.noteBody.value
+            }),
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            }
+        });
+        app.saveStatus.innerText = "Saved";
+
+        // Update list preview
+        const li = Array.from(app.noteList.children).find(li => li.dataset.id === currentNoteID);
+        if (li) {
+            li.querySelector('.title').innerText = app.noteTitle.value || 'Untitled';
+        }
+    }, 1000);
+}
+
+// Event Listeners
+document.getElementById('btn-login').onclick = () => login(
+    document.getElementById('login-username').value,
+    document.getElementById('login-password').value
+);
+document.getElementById('btn-register').onclick = () => register(
+    document.getElementById('reg-username').value,
+    document.getElementById('reg-password').value
+);
+
+document.getElementById('btn-logout').onclick = logout;
+
+app.tabLogin.onclick = () => {
+    app.loginForm.style.display = 'block';
+    app.registerForm.style.display = 'none';
+    app.tabLogin.classList.add('active');
+    app.tabRegister.classList.remove('active');
+};
+app.tabRegister.onclick = () => {
+    app.loginForm.style.display = 'none';
+    app.registerForm.style.display = 'block';
+    app.tabRegister.classList.add('active');
+    app.tabLogin.classList.remove('active');
+};
+
+document.getElementById('btn-new-folder').onclick = createFolder;
+document.getElementById('btn-new-note').onclick = createNote;
+if (app.btnUpload) {
+    app.btnUpload.onclick = () => app.fileInput.click();
+    app.fileInput.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (!currentFolderID) return alert("Select a folder first");
+
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+            const base64 = ev.target.result.split(',')[1];
+            // Create Binary Note
+            await fetch(`${API_BASE}/notes`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    title: file.name,
+                    body_text: '',
+                    body_binary: base64, // Send as base64 string
+                    is_binary: true,
+                    mime_type: file.type || 'application/octet-stream',
+                    folder_id: currentFolderID,
+                }),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            // Reload
+            loadNotes(currentFolderID);
+            app.fileInput.value = ''; // Reset
+        };
+        reader.readAsDataURL(file);
+    };
+}
+
+document.getElementById('btn-delete-note').onclick = async () => {
+    if (!confirm("Delete note?")) return;
+    await fetch(`${API_BASE}/notes/${currentNoteID}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    currentNoteID = null;
+    loadNotes(currentFolderID);
+    renderEditorState();
+};
+
+document.getElementById('btn-search').onclick = () => {
+    const q = document.getElementById('search-input').value;
+    const keyword = document.getElementById('search-keyword').value;
+    const start = document.getElementById('search-start').value;
+    const end = document.getElementById('search-end').value;
+
+    loadNotes(null, { q, keyword, start_date: start, end_date: end });
+    // Clear folder selection visual when searching globally
+    currentFolderID = null;
+    Array.from(app.folderList.children).forEach(li => li.classList.remove('active'));
+};
+
+document.getElementById('btn-clear-search').onclick = () => {
+    document.getElementById('search-input').value = '';
+    document.getElementById('search-keyword').value = '';
+    document.getElementById('search-start').value = '';
+    document.getElementById('search-end').value = '';
+    if (localStorage.getItem('token')) loadFolders(); // Reload folders/notes
+};
+
+
+app.noteTitle.oninput = autoSave;
+app.noteBody.oninput = autoSave;
+
+app.btnMoveSelected.onclick = openMoveModal;
+app.btnCancelMove.onclick = () => app.moveModal.classList.add('hidden');
+app.btnConfirmMove.onclick = moveSelectedNotes;
+
+// Init
+checkAuth();
