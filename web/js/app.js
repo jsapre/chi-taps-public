@@ -3,6 +3,7 @@ let token = localStorage.getItem('token');
 let currentFolderID = null;
 let currentNoteID = null;
 let saveTimeout = null;
+let isDirty = false;
 
 // DOM Elements
 const app = {
@@ -29,6 +30,11 @@ const app = {
     btnConfirmMove: document.getElementById('btn-confirm-move'),
     btnCancelMove: document.getElementById('btn-cancel-move'),
     noteKeywords: document.getElementById('note-keywords'),
+    btnToggleSearch: document.getElementById('btn-toggle-search'),
+    searchBox: document.querySelector('.search-box'),
+    notesContextTitle: document.getElementById('notes-context-title'),
+    btnSaveNote: document.getElementById('btn-save-note'),
+    btnDeleteSelected: document.getElementById('btn-delete-selected'),
 };
 
 let selectedNoteIDs = new Set();
@@ -41,7 +47,7 @@ function logout() {
     currentFolderID = null;
     currentNoteID = null;
     selectedNoteIDs.clear();
-    updateMoveButtonVisibility();
+    updateBulkButtonsVisibility();
     checkAuth();
 }
 
@@ -141,6 +147,12 @@ function renderFolders(folders) {
     });
 }
 
+function updateContextTitle(title) {
+    if (app.notesContextTitle) {
+        app.notesContextTitle.innerText = title;
+    }
+}
+
 async function renameFolder(id, oldName) {
     const newName = prompt("Enter new folder name:", oldName);
     if (!newName || newName === oldName) return;
@@ -189,6 +201,8 @@ function selectFolder(id) {
     });
 
     // loadNotes(id); // Calling selectFolder implies loading.
+    const folder = allFolders.find(f => f.id === id);
+    updateContextTitle(folder ? folder.name : 'Notes');
     loadNotes(id);
     renderEditorState();
 }
@@ -247,7 +261,7 @@ async function loadNotes(folderID, searchParams = {}) {
     }
     const notes = await res.json();
     selectedNoteIDs.clear();
-    updateMoveButtonVisibility();
+    updateBulkButtonsVisibility();
     renderNotes(notes || []);
 }
 
@@ -276,19 +290,25 @@ function renderNotes(notes) {
             e.stopPropagation();
             if (cb.checked) selectedNoteIDs.add(n.id);
             else selectedNoteIDs.delete(n.id);
-            updateMoveButtonVisibility();
+            updateBulkButtonsVisibility();
         };
 
-        li.onclick = () => selectNote(n);
+        li.onclick = async () => {
+            if (await checkUnsavedChanges()) {
+                selectNote(n);
+            }
+        };
         app.noteList.appendChild(li);
     });
 }
 
-function updateMoveButtonVisibility() {
+function updateBulkButtonsVisibility() {
     if (selectedNoteIDs.size > 0) {
         app.btnMoveSelected.classList.remove('hidden');
+        app.btnDeleteSelected.classList.remove('hidden');
     } else {
         app.btnMoveSelected.classList.add('hidden');
+        app.btnDeleteSelected.classList.add('hidden');
     }
 }
 
@@ -325,7 +345,7 @@ async function moveSelectedNotes() {
 
         app.moveModal.classList.add('hidden');
         selectedNoteIDs.clear();
-        updateMoveButtonVisibility();
+        updateBulkButtonsVisibility();
 
         // Reload current view
         if (currentFolderID) {
@@ -397,6 +417,8 @@ async function selectNote(listNote) {
 
     app.noteKeywords.value = note.keywords || '';
     app.noteDate.innerText = new Date(note.created_at).toLocaleString();
+    isDirty = false;
+    app.saveStatus.innerText = "Saved";
 }
 
 async function createNote() {
@@ -436,17 +458,15 @@ function renderEditorState(note) {
     }
 }
 
-// Note Autosave
-function autoSave() {
+// Note Save
+async function saveNote() {
     if (!currentNoteID) return;
-    // Skip autosave for binary notes
     const binView = document.getElementById('binary-viewer');
     if (binView && !binView.classList.contains('hidden')) return;
 
     app.saveStatus.innerText = "Saving...";
-    clearTimeout(saveTimeout);
-    saveTimeout = setTimeout(async () => {
-        await fetch(`${API_BASE}/notes/${currentNoteID}`, {
+    try {
+        const res = await fetch(`${API_BASE}/notes/${currentNoteID}`, {
             method: 'PATCH',
             body: JSON.stringify({
                 title: app.noteTitle.value,
@@ -458,6 +478,9 @@ function autoSave() {
                 'Authorization': `Bearer ${token}`
             }
         });
+        if (!res.ok) throw new Error('Failed to save');
+
+        isDirty = false;
         app.saveStatus.innerText = "Saved";
 
         // Update list preview
@@ -465,7 +488,60 @@ function autoSave() {
         if (li) {
             li.querySelector('.title').innerText = app.noteTitle.value || 'Untitled';
         }
-    }, 1000);
+    } catch (e) {
+        app.saveStatus.innerText = "Error Saving";
+        alert(e.message);
+    }
+}
+
+async function checkUnsavedChanges() {
+    if (isDirty) {
+        if (confirm("You have unsaved changes. Do you want to save them before moving?")) {
+            await saveNote();
+            return true;
+        } else {
+            // User chose not to save. Should we allow moving?
+            // "Give warning when moving away from an edited note that is not saved"
+            // Usually if they say "Cancel", we stay. If they say "Discard", we move.
+            // Let's use a more standard confirm dialog.
+            return confirm("Discard unsaved changes?");
+        }
+    }
+    return true;
+}
+
+function handleInput() {
+    if (!currentNoteID) return;
+    isDirty = true;
+    app.saveStatus.innerText = "Unsaved changes";
+}
+
+async function deleteSelectedNotes() {
+    if (selectedNoteIDs.size === 0) return;
+    if (!confirm(`Delete ${selectedNoteIDs.size} selected notes?`)) return;
+
+    try {
+        for (const id of selectedNoteIDs) {
+            const res = await fetch(`${API_BASE}/notes/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!res.ok) console.error(`Failed to delete note ${id}`);
+        }
+        selectedNoteIDs.clear();
+        updateBulkButtonsVisibility();
+        if (currentFolderID) {
+            loadNotes(currentFolderID);
+        } else if (app.searchBox && !app.searchBox.classList.contains('hidden')) {
+            app.btnSearch.click();
+        } else {
+            loadFolders();
+        }
+        currentNoteID = null;
+        renderEditorState();
+    } catch (e) {
+        alert("Error deleting notes: " + e.message);
+    }
 }
 
 // Event Listeners
@@ -546,6 +622,7 @@ document.getElementById('btn-search').onclick = () => {
     const start = document.getElementById('search-start').value;
     const end = document.getElementById('search-end').value;
 
+    updateContextTitle('Search Results');
     loadNotes(null, { q, keyword, start_date: start, end_date: end });
     // Clear folder selection visual when searching globally
     currentFolderID = null;
@@ -561,9 +638,15 @@ document.getElementById('btn-clear-search').onclick = () => {
 };
 
 
-app.noteTitle.oninput = autoSave;
-app.noteBody.oninput = autoSave;
-app.noteKeywords.oninput = autoSave;
+app.noteTitle.oninput = handleInput;
+app.noteBody.oninput = handleInput;
+app.noteKeywords.oninput = handleInput;
+
+app.btnSaveNote.onclick = saveNote;
+app.btnDeleteSelected.onclick = deleteSelectedNotes;
+app.btnToggleSearch.onclick = () => {
+    app.searchBox.classList.toggle('hidden');
+};
 
 app.btnMoveSelected.onclick = openMoveModal;
 app.btnCancelMove.onclick = () => app.moveModal.classList.add('hidden');

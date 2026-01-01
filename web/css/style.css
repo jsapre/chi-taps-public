@@ -179,13 +179,23 @@ textarea {
 }
 
 .header button {
-    font-size: 1.5rem;
+    font-size: 1.2rem;
     color: var(--text-light);
     line-height: 1;
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: var(--white);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
 }
 
 .header button:hover {
     color: var(--primary);
+    border-color: var(--primary);
+    background: var(--hover);
 }
 
 .search-box {
@@ -297,6 +307,19 @@ li .preview {
 #btn-delete-note:hover {
     background: red;
     color: white;
+}
+
+#btn-save-note {
+    background: var(--primary);
+    color: white;
+    font-size: 0.9rem;
+    padding: 0.2rem 1rem;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+#btn-save-note:hover {
+    opacity: 0.8;
 }
 
 #note-body {

@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GoNotes</title>
-    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/style.css?v=3">
 </head>
 
 <body>
@@ -33,18 +33,17 @@
 
         <div id="main-layout" class="layout hidden">
             <aside class="sidebar-folders">
-                <div class="header">
-                    <div>
-                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                            <small id="user-display" style="color: #666; font-size: 1.0rem;"></small>
-                            <button id="btn-logout"
-                                style="font-size: 1.0rem; color: #666; text-decoration: underline;">Logout</button>
-                        </div>
+                <div class="header user-meta"
+                    style="padding: 0.8rem 1rem; flex-direction: row; border-bottom: 1px solid var(--border);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                        <small id="user-display" style="color: #666; font-size: 0.9rem; font-weight: 600;"></small>
+                        <button id="btn-logout"
+                            style="font-size: 0.8rem; color: var(--primary); text-decoration: none; border: 1px solid var(--primary); padding: 2px 8px; border-radius: 4px;">Logout</button>
                     </div>
-                    <div>
-                        <h3>Folders</h3>
-                        <button id="btn-new-folder">+</button>
-                    </div>
+                </div>
+                <div class="header" style="flex-direction: row;">
+                    <h3>Folders</h3>
+                    <button id="btn-new-folder" title="New Folder">+</button>
                 </div>
                 <ul id="folder-list">
                     <!-- Folders go here -->
@@ -52,15 +51,19 @@
             </aside>
             <aside class="sidebar-notes">
                 <div class="header">
-                    <h3>Notes</h3>
-                    <div style="display:flex; gap: 4px;">
+                    <div style="display:flex; gap: 4px; align-items: center;">
+                        <button id="btn-toggle-search" title="Toggle Search">🔍</button>
+                    </div>
+                    <div style="display:flex; gap: 8px;">
                         <button id="btn-upload-note" title="Upload Binary Note">↑</button>
                         <button id="btn-move-selected" title="Move Selected Notes" class="hidden">📦</button>
-                        <button id="btn-new-note">+</button>
+                        <button id="btn-delete-selected" title="Delete Selected Notes" class="hidden"
+                            style="color: red; font-size: 1.2rem;">🗑️</button>
+                        <button id="btn-new-note" title="New Note">+</button>
                     </div>
                 </div>
                 <input type="file" id="note-file-input" style="display: none;">
-                <div class="search-box">
+                <div class="search-box hidden">
                     <input type="text" id="search-input" placeholder="Full Text Search...">
                     <div style="display: flex; gap: 5px; margin-top: 5px;">
                         <input type="text" id="search-keyword" placeholder="Keyword" style="flex:1; font-size: 0.8rem;">
@@ -74,6 +77,12 @@
                     <button id="btn-clear-search"
                         style="width: 100%; margin-top: 5px; font-size: 0.8rem; color: #666;">Clear</button>
                 </div>
+                <div class="notes-context-header"
+                    style="padding: 0.5rem 1rem; border-bottom: 1px solid var(--border); background: #fdfdfd;">
+                    <h4 id="notes-context-title"
+                        style="color: #666; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px;">All
+                        Notes</h4>
+                </div>
                 <ul id="note-list">
                     <!-- Notes go here -->
                 </ul>
@@ -84,11 +93,15 @@
                     <div class="editor-header">
                         <div style="flex: 1;">
                             <input type="text" id="note-title" placeholder="Title">
-                            <input type="text" id="note-keywords" placeholder="Keywords (comma separated)" style="font-size: 0.9rem; margin-top: 5px; color: #69699b; border: none; outline: none; width: 100%; background: transparent;">
+                            <input type="text" id="note-keywords" placeholder="Keywords (comma separated)"
+                                style="font-size: 0.9rem; margin-top: 5px; color: #69699b; border: none; outline: none; width: 100%; background: transparent;">
                         </div>
                         <div class="meta">
                             <span id="note-date"></span>
-                            <button id="btn-delete-note" class="danger">Delete</button>
+                            <div style="display: flex; gap: 8px;">
+                                <button id="btn-save-note" class="primary">Save</button>
+                                <button id="btn-delete-note" class="danger">Delete</button>
+                            </div>
                         </div>
                     </div>
                     <textarea id="note-body" placeholder="Start typing..."></textarea>
@@ -111,7 +124,7 @@
             </div>
         </div>
     </div>
-    <script src="/js/app.js"></script>
+    <script src="/js/app.js?v=3"></script>
 </body>
 
 </html>
