@@ -2,7 +2,7 @@ package http
 
 import (
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -13,10 +13,12 @@ import (
 	"tnchi.com/goweb/internal/middleware"
 )
 
+// NoteHandler handles HTTP requests for note management.
 type NoteHandler struct {
 	Service ports.NoteService
 }
 
+// CreateNote handles the request to create a new note.
 func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 
@@ -42,6 +44,7 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(n)
 }
 
+// GetNotes handles the request to list or search for notes.
 func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 
@@ -49,7 +52,7 @@ func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 	if folderID != "" {
 		notes, err := h.Service.GetByFolder(userID, folderID)
 		if err != nil {
-			log.Printf("GetByFolder failed for user %s, folder %s: %v", userID, folderID, err)
+			slog.Error("GetByFolder failed", "user_id", userID, "folder_id", folderID, "error", err)
 			http.Error(w, "Get By Folder Failed: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -84,7 +87,7 @@ func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 
 	notes, err := h.Service.Search(params)
 	if err != nil {
-		log.Printf("Search failed for user %s with params %+v: %v", userID, params, err)
+		slog.Error("Search failed", "user_id", userID, "params", params, "error", err)
 		http.Error(w, "Search Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -93,6 +96,7 @@ func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(notes)
 }
 
+// GetNote handles the request to retrieve a single note by ID.
 func (h *NoteHandler) GetNote(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 	path := r.URL.Path
@@ -116,6 +120,7 @@ func (h *NoteHandler) GetNote(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(n)
 }
 
+// DeleteNote handles the request to delete a note by ID.
 func (h *NoteHandler) DeleteNote(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 	path := r.URL.Path
@@ -129,6 +134,7 @@ func (h *NoteHandler) DeleteNote(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// UpdateNote handles the request to update an existing note.
 func (h *NoteHandler) UpdateNote(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 	path := r.URL.Path
@@ -153,6 +159,7 @@ type MoveNotesRequest struct {
 	DestFolderID string   `json:"dest_folder_id"`
 }
 
+// MoveNotes handles the request to move notes between folders.
 func (h *NoteHandler) MoveNotes(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 

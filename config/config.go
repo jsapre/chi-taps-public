@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,24 +12,48 @@ import (
 )
 
 type Config struct {
-	Port         string   `json:"port"`
-	JWTSecret    string   `json:"jwt_secret"`
-	DBPaths      []string `json:"db_paths"`
-	RateLimitReq int      `json:"rate_limit_req"` // Requests per second
-	RateLimitBur int      `json:"rate_limit_bur"` // Burst size
+	Port                 string   `json:"port"`
+	JWTSecret            string   `json:"jwt_secret"`
+	JWTTokenDurationMins int      `json:"jwt_token_duration_minutes"`
+	DBPaths              []string `json:"db_paths"`
+	RateLimitReq         int      `json:"rate_limit_req"` // Requests per second
+	RateLimitBur         int      `json:"rate_limit_bur"` // Burst size
+	LogFile              string   `json:"log_file"`
+	LogMaxSize           int      `json:"log_max_size_mb"`
+	LogMaxBackups        int      `json:"log_max_backups"`
+	LogMaxAge            int      `json:"log_max_age_days"`
+	LogCompress          bool     `json:"log_compress"`
 }
 
-func LoadConfig() (*Config, error) {
+var _cfg *Config
+
+func init() {
+	// 1. Load Configuration
+	cfg, err := loadConfig()
+	if err != nil {
+		slog.Error("Failed to load config", "error", err)
+		os.Exit(1)
+	}
+	_cfg = cfg
+}
+
+func loadConfig() (*Config, error) {
 	// Load .env first (contain override or sensitive defaults)
 	_ = godotenv.Load()
 
 	// Default Config
 	cfg := &Config{
-		Port:         "8080",
-		JWTSecret:    "default-secret-do-not-use-in-prod",
-		RateLimitReq: 10,
-		RateLimitBur: 20,
-		DBPaths:      []string{"data/shard1.db", "data/shard2.db", "data/shard3.db"},
+		Port:                 "8080",
+		JWTSecret:            "default-secret-do-not-use-in-prod",
+		JWTTokenDurationMins: 2 * 60,
+		RateLimitReq:         10,
+		RateLimitBur:         20,
+		DBPaths:              []string{"data/shard1.db", "data/shard2.db", "data/shard3.db"},
+		LogFile:              "logs/app.log",
+		LogMaxSize:           10,
+		LogMaxBackups:        5,
+		LogMaxAge:            30,
+		LogCompress:          true,
 	}
 
 	// Try to read config.json
@@ -63,4 +88,8 @@ func LoadConfig() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func GetConfig() Config {
+	return *_cfg
 }

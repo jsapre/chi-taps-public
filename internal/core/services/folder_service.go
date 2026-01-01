@@ -9,14 +9,17 @@ import (
 	"tnchi.com/goweb/internal/core/ports"
 )
 
+// FolderService handles folder-related operations.
 type FolderService struct {
 	repo ports.FolderRepository
 }
 
+// NewFolderService creates a new FolderService.
 func NewFolderService(repo ports.FolderRepository) *FolderService {
 	return &FolderService{repo: repo}
 }
 
+// CreateFolder creates a new folder for a user.
 func (s *FolderService) CreateFolder(name, userID string) (*domain.Folder, error) {
 	if name == "" {
 		return nil, errors.New("folder name cannot be empty")
@@ -37,14 +40,17 @@ func (s *FolderService) CreateFolder(name, userID string) (*domain.Folder, error
 	return folder, nil
 }
 
+// GetFolders retrieves all folders belonging to a user.
 func (s *FolderService) GetFolders(userID string) ([]*domain.Folder, error) {
 	return s.repo.GetFolders(userID)
 }
 
+// DeleteFolder removes a folder and its contents.
 func (s *FolderService) DeleteFolder(userID, folderID string) error {
 	return s.repo.DeleteFolder(userID, folderID)
 }
 
+// RenameFolder updates the name of an existing folder.
 func (s *FolderService) RenameFolder(userID, folderID, name string) error {
 	if name == "" {
 		return errors.New("folder name cannot be empty")

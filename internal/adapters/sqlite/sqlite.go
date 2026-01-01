@@ -1,3 +1,4 @@
+// Package sqlite implements the repository ports using multiple SQLite shards.
 package sqlite
 
 import (
@@ -5,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"log"
+	"log/slog"
 	"strings"
 
 	"tnchi.com/goweb/config"
@@ -26,6 +27,7 @@ type ShardWorker struct {
 	quit  chan struct{}
 }
 
+// NewShardWorker creates a new worker for processing write tasks sequentially on a shard.
 func NewShardWorker(bufferSize int) *ShardWorker {
 	w := &ShardWorker{
 		tasks: make(chan Task, bufferSize),
@@ -69,6 +71,7 @@ type Adapter struct {
 	shards []*Shard
 }
 
+// NewAdapter creates a new SQLite adapter based on the provided configuration.
 func NewAdapter(cfg *config.Config) (*Adapter, error) {
 	var shards []*Shard
 
@@ -97,6 +100,7 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 	return adapter, nil
 }
 
+// Close closes all shard databases and stops all workers.
 func (a *Adapter) Close() {
 	for _, s := range a.shards {
 		s.Worker.Stop()
@@ -189,12 +193,13 @@ func (a *Adapter) GetShard(key string) *Shard {
 	idx := h.Sum64() % uint64(len(a.shards))
 	shard := a.shards[idx]
 	UserShardCache[key] = shard
-	log.Printf("Shard for %s: %d", key, idx)
+	slog.Debug("Shard selected", "key", key, "shard_index", idx)
 	return shard
 }
 
 // Implement UserRepository
 
+// CreateUser saves a new user to the appropriate shard.
 func (a *Adapter) CreateUser(user *domain.User) error {
 	// Check uniqueness across system?
 	// Naive check across all shards for MVP.
@@ -214,6 +219,7 @@ func (a *Adapter) CreateUser(user *domain.User) error {
 	})
 }
 
+// GetByUsername retrieves a user by their username by searching all shards.
 func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
 	for _, shard := range a.shards {
 		var u domain.User
@@ -229,6 +235,7 @@ func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
 	return nil, nil // Not found
 }
 
+// GetByID retrieves a user by their ID from their respective shard.
 func (a *Adapter) GetByID(id string) (*domain.User, error) {
 	shard := a.GetShard(id)
 	var u domain.User
@@ -245,6 +252,7 @@ func (a *Adapter) GetByID(id string) (*domain.User, error) {
 
 // Implement FolderRepository
 
+// CreateFolder saves a new folder to the user's shard.
 func (a *Adapter) CreateFolder(folder *domain.Folder) error {
 	shard := a.GetShard(folder.UserID)
 	return shard.Worker.ExecSync(func() error {
@@ -261,6 +269,7 @@ func (a *Adapter) CreateFolder(folder *domain.Folder) error {
 	})
 }
 
+// GetFolders retrieves all folders for a specific user.
 func (a *Adapter) GetFolders(userID string) ([]*domain.Folder, error) {
 	shard := a.GetShard(userID)
 	rows, err := shard.ReadDB.Query("SELECT id, user_id, name, created_at FROM folders WHERE user_id = ?", userID)
@@ -280,6 +289,7 @@ func (a *Adapter) GetFolders(userID string) ([]*domain.Folder, error) {
 	return folders, nil
 }
 
+// GetFolder retrieves a single folder by ID.
 func (a *Adapter) GetFolder(userID, folderID string) (*domain.Folder, error) {
 	shard := a.GetShard(userID)
 	row := shard.ReadDB.QueryRow("SELECT id, user_id, name, created_at FROM folders WHERE id = ? AND user_id = ?", folderID, userID)
@@ -294,6 +304,7 @@ func (a *Adapter) GetFolder(userID, folderID string) (*domain.Folder, error) {
 	return &f, nil
 }
 
+// DeleteFolder removes a folder from the repository.
 func (a *Adapter) DeleteFolder(userID, folderID string) error {
 	shard := a.GetShard(userID)
 	return shard.Worker.ExecSync(func() error {
@@ -308,6 +319,7 @@ func (a *Adapter) DeleteFolder(userID, folderID string) error {
 	})
 }
 
+// RenameFolder updates the name of an existing folder.
 func (a *Adapter) RenameFolder(userID, folderID, name string) error {
 	shard := a.GetShard(userID)
 	return shard.Worker.ExecSync(func() error {
@@ -324,6 +336,7 @@ func (a *Adapter) RenameFolder(userID, folderID, name string) error {
 
 // Implement NoteRepository
 
+// CreateNote saves a new note to the shard corresponding to the user ID.
 func (a *Adapter) CreateNote(note *domain.Note) error {
 	shard := a.GetShard(note.UserID)
 	return shard.Worker.ExecSync(func() error {
@@ -333,6 +346,7 @@ func (a *Adapter) CreateNote(note *domain.Note) error {
 	})
 }
 
+// Update modifies an existing note in the repository.
 func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) error {
 	shard := a.GetShard(userID)
 	return shard.Worker.ExecSync(func() error {
@@ -365,6 +379,7 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 	})
 }
 
+// Delete removes a note from the repository.
 func (a *Adapter) Delete(userID, noteID string) error {
 	shard := a.GetShard(userID)
 	return shard.Worker.ExecSync(func() error {
@@ -373,6 +388,7 @@ func (a *Adapter) Delete(userID, noteID string) error {
 	})
 }
 
+// Get retrieves a single note by ID.
 func (a *Adapter) Get(userID, noteID string) (*domain.Note, error) {
 	shard := a.GetShard(userID)
 	row := shard.ReadDB.QueryRow("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), body_text, body_binary, COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
@@ -388,6 +404,7 @@ func (a *Adapter) Get(userID, noteID string) (*domain.Note, error) {
 	return &n, nil
 }
 
+// GetByFolder retrieves all notes in a specific folder for a user.
 func (a *Adapter) GetByFolder(userID, folderID string) ([]*domain.Note, error) {
 	shard := a.GetShard(userID)
 	rows, err := shard.ReadDB.Query("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE folder_id = ? AND user_id = ?", folderID, userID)
@@ -407,6 +424,7 @@ func (a *Adapter) GetByFolder(userID, folderID string) ([]*domain.Note, error) {
 	return notes, nil
 }
 
+// Search performs a complex search for notes based on the provided parameters.
 func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
 	shard := a.GetShard(params.UserID)
 
@@ -473,6 +491,7 @@ func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
 	return results, nil
 }
 
+// MoveNotes moves multiple notes to a different folder for a user.
 func (a *Adapter) MoveNotes(userID string, noteIDs []string, destFolderID string) error {
 	shard := a.GetShard(userID)
 	return shard.Worker.ExecSync(func() error {

@@ -2,7 +2,9 @@ package middleware
 
 import (
 	"context"
-	"log"
+	"encoding/base64"
+	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -24,7 +26,7 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-// LoggerMiddleware logs every request
+// Logger logs every request in structured format
 func Logger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -32,35 +34,34 @@ func Logger(next http.Handler) http.Handler {
 
 		next.ServeHTTP(rec, r)
 
-		// Try to extract user ID from token safely without full validation (just for logging)
 		userID := "-"
 		authHeader := r.Header.Get("Authorization")
 		if len(authHeader) > 7 && strings.HasPrefix(authHeader, "Bearer ") {
 			token := authHeader[7:]
-			// Basic JWT structure: header.payload.signature
 			parts := strings.Split(token, ".")
 			if len(parts) == 3 {
-				// We don't verify signature here, just extracting user_id for logging
-				// This is "unsafe" but acceptable for logging purposes
-				// In a real app, you might only log the Subject if already validated in context.
-				// However, since Logger wraps Auth, context isn't available yet.
-				// Decoding payload:
-				// (Omitted strict base64 decoding for brevity, assuming standard JWT)
-				// Note: In production code, use a proper JWT library or base64.RawURLEncoding
-				// For this exercise, we will just log "User:Hash" or similar if we can't easily parse.
-				// Or... let's try to pass the user ID from the Auth middleware?
-				// But Auth runs *after* Logger starts.
-				// Wait! If Auth runs inside, it sets the context.
-				// The `r` variable here is the ORIGINAL request.
-				// Does `next.ServeHTTP` modify it? No.
-				// But we can check if the response status is 200/201 etc, implying auth success.
-				// Actually, we can't get the UserID from here easily without decoding.
-				userID = "jwt-present" // Placeholder to indicate authenticated attempt
+				// Decode payload (middle part) to get user_id
+				payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+				if err == nil {
+					var claims struct {
+						UserID string `json:"user_id"`
+					}
+					if err := json.Unmarshal(payload, &claims); err == nil && claims.UserID != "" {
+						userID = claims.UserID
+					}
+				}
 			}
 		}
 
-		log.Printf("[REQ] %s %s | Status: %d | Duration: %s | User: %s | UA: %s | IP: %s",
-			r.Method, r.RequestURI, rec.status, time.Since(start), userID, r.UserAgent(), r.RemoteAddr)
+		slog.Info("Request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", rec.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+			"user_id", userID,
+			"ua", r.UserAgent(),
+			"ip", r.RemoteAddr,
+		)
 	})
 }
 

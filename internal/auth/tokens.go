@@ -1,3 +1,4 @@
+// Package auth provides utilities for generating and validating JWT tokens.
 package auth
 
 import (
@@ -5,20 +6,29 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"tnchi.com/goweb/config"
 )
 
+var tokenDuration time.Duration
+
+func init() {
+	tokenDuration = time.Duration(config.GetConfig().JWTTokenDurationMins) * time.Minute
+}
+
+// Claims represents the JWT claims, including custom user information.
 type Claims struct {
 	UserID   string `json:"user_id"`
 	Username string `json:"username"`
 	jwt.RegisteredClaims
 }
 
+// GenerateToken creates a new JWT token for a user.
 func GenerateToken(userID, username, secret string) (string, error) {
 	claims := &Claims{
 		UserID:   userID,
 		Username: username,
 		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenDuration)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
 	}
@@ -27,6 +37,7 @@ func GenerateToken(userID, username, secret string) (string, error) {
 	return token.SignedString([]byte(secret))
 }
 
+// ValidateToken parses and validates a JWT token string.
 func ValidateToken(tokenString, secret string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {

@@ -1,3 +1,4 @@
+// Package http implements the HTTP driving adapters for the application.
 package http
 
 import (
@@ -7,6 +8,7 @@ import (
 	"tnchi.com/goweb/internal/core/ports"
 )
 
+// AuthHandler handles HTTP requests for user authentication.
 type AuthHandler struct {
 	Service ports.AuthService
 }
@@ -21,6 +23,7 @@ type RegisterRequest struct {
 	Password string `json:"password"`
 }
 
+// Login handles the user login request and returns a JWT token.
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -42,6 +45,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Register handles the user registration request.
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

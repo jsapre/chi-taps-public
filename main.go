@@ -1,10 +1,12 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
+	"github.com/natefinch/lumberjack/v3"
 	"tnchi.com/goweb/config"
 	adapterHTTP "tnchi.com/goweb/internal/adapters/http"
 	"tnchi.com/goweb/internal/adapters/sqlite"
@@ -14,15 +16,37 @@ import (
 
 func main() {
 	// 1. Load Configuration
-	cfg, err := config.LoadConfig()
-	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+	cfg := config.GetConfig()
+
+	// 1.1 Initialize Logger
+	logFile := cfg.LogFile
+	// Ensure log directory exists
+	if err := os.MkdirAll("logs", 0755); err != nil {
+		slog.Error("Failed to create logs directory", "error", err)
+		os.Exit(1)
 	}
 
-	// 2. Initialize Adapters (Driven)
-	repoAdapter, err := sqlite.NewAdapter(cfg)
+	lj, err := lumberjack.NewRoller(logFile, int64(cfg.LogMaxSize*1024*1024), &lumberjack.Options{
+		MaxBackups: cfg.LogMaxBackups,
+		MaxAge:     time.Duration(cfg.LogMaxAge) * 24 * time.Hour,
+		Compress:   cfg.LogCompress,
+	})
 	if err != nil {
-		log.Fatalf("Failed to init sqlite adapter: %v", err)
+		slog.Error("Failed to initialize lumberjack", "error", err)
+		os.Exit(1)
+	}
+
+	handler := slog.NewJSONHandler(lj, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	})
+	logger := slog.New(handler)
+	slog.SetDefault(logger)
+
+	// 2. Initialize Adapters (Driven)
+	repoAdapter, err := sqlite.NewAdapter(&cfg)
+	if err != nil {
+		slog.Error("Failed to init sqlite adapter", "error", err)
+		os.Exit(1)
 	}
 	defer repoAdapter.Close()
 
@@ -56,27 +80,19 @@ func main() {
 	notesMux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			if r.URL.Path == "/notes" || r.URL.Path == "/notes/" {
-				// Query param ?folder_id=...
-				folderID := r.URL.Query().Get("folder_id")
-				if folderID != "" {
-					// We need to implement GetByFolder in handler/service if we want this query param style
-					// or updated GetNotes to filter.
-					// For now, let's assume GetNotes handles it or just returns all.
-					// Wait, the handler GetNotes implementation needs to be checked.
-					noteHandler.GetNotes(w, r)
-				} else {
-					noteHandler.GetNotes(w, r)
-				}
-			} else {
+			switch r.URL.Path {
+			case "/notes", "/notes/":
+				noteHandler.GetNotes(w, r)
+			default:
 				noteHandler.GetNote(w, r)
 			}
 		case http.MethodPost:
-			if r.URL.Path == "/notes" || r.URL.Path == "/notes/" {
+			switch r.URL.Path {
+			case "/notes", "/notes/":
 				noteHandler.CreateNote(w, r)
-			} else if r.URL.Path == "/notes/move" || r.URL.Path == "/notes/move/" {
+			case "/notes/move", "/notes/move/":
 				noteHandler.MoveNotes(w, r)
-			} else {
+			default:
 				http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			}
 		case http.MethodPatch:
@@ -120,8 +136,9 @@ func main() {
 		WriteTimeout: 10 * time.Second,
 	}
 
-	log.Printf("Server starting on port %s...", cfg.Port)
+	slog.Info("Server starting...", "port", cfg.Port)
 	if err := server.ListenAndServe(); err != nil {
-		log.Fatalf("Server failed: %v", err)
+		slog.Error("Server failed", "error", err)
+		os.Exit(1)
 	}
 }

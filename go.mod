@@ -13,6 +13,7 @@ require (
 require (
 	github.com/gdamore/tcell/v2 v2.13.5
 	github.com/google/uuid v1.6.0
+	github.com/natefinch/lumberjack/v3 v3.0.0-alpha
 	github.com/rivo/tview v0.42.0
 )
 

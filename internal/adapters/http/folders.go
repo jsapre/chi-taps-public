@@ -11,10 +11,12 @@ import (
 	"tnchi.com/goweb/internal/middleware"
 )
 
+// FolderHandler handles HTTP requests for folder management.
 type FolderHandler struct {
 	Service ports.FolderService
 }
 
+// CreateFolder handles the request to create a new folder.
 func (h *FolderHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 	// Expect JSON body: {"name": "Folder Name"}
 	type Request struct {
@@ -46,6 +48,7 @@ func (h *FolderHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(folder)
 }
 
+// GetFolders handles the request to list all folders for the authenticated user.
 func (h *FolderHandler) GetFolders(w http.ResponseWriter, r *http.Request) {
 	userID, ok := r.Context().Value(middleware.UserIDKey).(string)
 	if !ok {
@@ -63,6 +66,7 @@ func (h *FolderHandler) GetFolders(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(folders)
 }
 
+// DeleteFolder handles the request to delete a folder by ID.
 func (h *FolderHandler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 	// Extract ID from URL /folders/{id}
 	// Simplified parsing for standard net/http mux
@@ -87,6 +91,7 @@ func (h *FolderHandler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+// RenameFolder handles the request to rename an existing folder.
 func (h *FolderHandler) RenameFolder(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(r.URL.Path, "/")
 	if len(parts) < 3 {
