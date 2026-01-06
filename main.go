@@ -52,8 +52,8 @@ func main() {
 
 	// 3. Initialize Services (Core)
 	// Inject repository adapter as realization of ports
-	authService := services.NewAuthService(repoAdapter, cfg.JWTSecret)
-	noteService := services.NewNoteService(repoAdapter)
+	authService := services.NewAuthService(repoAdapter, cfg.JWTSecret, cfg.MasterKey)
+	noteService := services.NewNoteService(repoAdapter, repoAdapter, cfg.MasterKey)
 	folderService := services.NewFolderService(repoAdapter)
 
 	// 4. Initialize Adapters (Driving)

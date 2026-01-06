@@ -16,6 +16,7 @@ func BenchmarkConcurrency(b *testing.B) {
 	cfg := &config.Config{
 		DBPaths:      []string{"data/perf_test_1.db", "data/perf_test_2.db"},
 		JWTSecret:    "perf-secret",
+		MasterKey:    "perf-master-key-32-chars-long----",
 		RateLimitReq: 1000,
 		RateLimitBur: 2000,
 	}
@@ -29,8 +30,8 @@ func BenchmarkConcurrency(b *testing.B) {
 	defer os.Remove("data/perf_test_1.db")
 	defer os.Remove("data/perf_test_2.db")
 
-	authSvc := services.NewAuthService(repo, cfg.JWTSecret)
-	noteSvc := services.NewNoteService(repo)
+	authSvc := services.NewAuthService(repo, cfg.JWTSecret, cfg.MasterKey)
+	noteSvc := services.NewNoteService(repo, repo, cfg.MasterKey)
 	folderSvc := services.NewFolderService(repo)
 
 	// Create N users

@@ -31,11 +31,14 @@ func TestSqliteAdapter(t *testing.T) {
 
 	// Test User Creation
 	user := &domain.User{
-		ID:           "u1",
-		Username:     "testuser",
+		ID:       "u1",
+		Username: "testuser",
+	}
+	auth := &domain.UserAuthState{
+		UserID:       "u1",
 		PasswordHash: "hash",
 	}
-	err = adapter.CreateUser(user)
+	err = adapter.CreateUser(user, auth)
 	if err != nil {
 		t.Fatalf("CreateUser failed: %v", err)
 	}

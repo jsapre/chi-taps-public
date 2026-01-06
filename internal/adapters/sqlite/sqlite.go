@@ -8,6 +8,7 @@ import (
 	"hash/fnv"
 	"log/slog"
 	"strings"
+	"time"
 
 	"tnchi.com/goweb/config"
 	"tnchi.com/goweb/internal/core/domain"
@@ -113,8 +114,28 @@ func (a *Adapter) initSchema() error {
 	CREATE TABLE IF NOT EXISTS users (
 		id TEXT PRIMARY KEY,
 		username TEXT UNIQUE NOT NULL,
-		password_hash TEXT NOT NULL,
+		first_name TEXT,
+		last_name TEXT,
+		email TEXT,
+		mobile TEXT,
+		dob TEXT,
+		email_verified BOOLEAN DEFAULT 0,
+		mobile_verified BOOLEAN DEFAULT 0,
+		two_fa_enabled BOOLEAN DEFAULT 0,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS user_auth_state (
+		user_id TEXT PRIMARY KEY,
+		password_hash TEXT NOT NULL,
+		encryption_secret TEXT,
+		email_otp TEXT,
+		mobile_otp TEXT,
+		two_fa_otp TEXT,
+		email_otp_expiry DATETIME,
+		mobile_otp_expiry DATETIME,
+		two_fa_otp_expiry DATETIME,
+		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
 
 	CREATE TABLE IF NOT EXISTS folders (
@@ -139,25 +160,31 @@ func (a *Adapter) initSchema() error {
 		FOREIGN KEY(folder_id) REFERENCES folders(id) ON DELETE CASCADE
 	);
 
-	CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body_text, keywords, content='notes', content_rowid='id');
+	CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body_text, keywords);
 	`
-	triggerSchema := `
-	CREATE TRIGGER IF NOT EXISTS notes_ai AFTER INSERT ON notes BEGIN
-	  INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES (new.rowid, new.title, new.body_text, new.keywords);
-	END;
-	CREATE TRIGGER IF NOT EXISTS notes_ad AFTER DELETE ON notes BEGIN
-	  INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', old.rowid, old.title, old.body_text, old.keywords);
-	END;
-	CREATE TRIGGER IF NOT EXISTS notes_au AFTER UPDATE ON notes BEGIN
-	  INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', old.rowid, old.title, old.body_text, old.keywords);
-	  INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES (new.rowid, new.title, new.body_text, new.keywords);
-	END;
-	`
+	triggerSchema := `` // Triggers removed as we handle FTS manually for encryption support.
 
 	// Simple migration to add folder_id if it doesn't exist
 	migrationFolderID := `ALTER TABLE notes ADD COLUMN folder_id TEXT`
 	migrationMimeType := `ALTER TABLE notes ADD COLUMN mime_type TEXT`
 	migrationFolderUnique := `CREATE UNIQUE INDEX IF NOT EXISTS idx_folders_user_name ON folders(user_id, name)`
+
+	// New profile migrations
+	migrationUserFirstName := `ALTER TABLE users ADD COLUMN first_name TEXT`
+	migrationUserLastName := `ALTER TABLE users ADD COLUMN last_name TEXT`
+	migrationUserEmail := `ALTER TABLE users ADD COLUMN email TEXT`
+	migrationUserMobile := `ALTER TABLE users ADD COLUMN mobile TEXT`
+	migrationUserDOB := `ALTER TABLE users ADD COLUMN dob TEXT`
+	migrationUserEmailVerified := `ALTER TABLE users ADD COLUMN email_verified BOOLEAN DEFAULT 0`
+	migrationUserMobileVerified := `ALTER TABLE users ADD COLUMN mobile_verified BOOLEAN DEFAULT 0`
+	migrationUserTwoFAEnabled := `ALTER TABLE users ADD COLUMN two_fa_enabled BOOLEAN DEFAULT 0`
+
+	// Migration to move password_hash to user_auth_state if it exists in users table
+	migrationMovePassword := `
+	INSERT OR IGNORE INTO user_auth_state (user_id, password_hash)
+	SELECT id, password_hash FROM users WHERE password_hash IS NOT NULL;
+	`
+	migrationDropPasswordColumn := `ALTER TABLE users DROP COLUMN password_hash` // Note: SQLite 3.35+ supports DROP COLUMN
 
 	for i, shard := range a.shards {
 		// Enable foreign keys for this connection
@@ -174,6 +201,21 @@ func (a *Adapter) initSchema() error {
 		_, _ = shard.ReadDB.Exec(migrationFolderID)
 		_, _ = shard.ReadDB.Exec(migrationMimeType)
 		_, _ = shard.ReadDB.Exec(migrationFolderUnique)
+
+		// Profile migrations
+		_, _ = shard.ReadDB.Exec(migrationUserFirstName)
+		_, _ = shard.ReadDB.Exec(migrationUserLastName)
+		_, _ = shard.ReadDB.Exec(migrationUserEmail)
+		_, _ = shard.ReadDB.Exec(migrationUserMobile)
+		_, _ = shard.ReadDB.Exec(migrationUserDOB)
+		_, _ = shard.ReadDB.Exec(migrationUserEmailVerified)
+		_, _ = shard.ReadDB.Exec(migrationUserMobileVerified)
+		_, _ = shard.ReadDB.Exec(migrationUserTwoFAEnabled)
+
+		// Move password hash and drop column (if supported/needed)
+		if _, err := shard.ReadDB.Exec(migrationMovePassword); err == nil {
+			_, _ = shard.ReadDB.Exec(migrationDropPasswordColumn)
+		}
 
 		if _, err := shard.ReadDB.Exec(triggerSchema); err != nil {
 			return fmt.Errorf("init triggers shard %d failed: %w", i, err)
@@ -193,16 +235,14 @@ func (a *Adapter) GetShard(key string) *Shard {
 	idx := h.Sum64() % uint64(len(a.shards))
 	shard := a.shards[idx]
 	UserShardCache[key] = shard
-	slog.Debug("Shard selected", "key", key, "shard_index", idx)
+	slog.Info("User Shard Selected", "user_id", key, "shard", idx+1)
 	return shard
 }
 
 // Implement UserRepository
 
-// CreateUser saves a new user to the appropriate shard.
-func (a *Adapter) CreateUser(user *domain.User) error {
-	// Check uniqueness across system?
-	// Naive check across all shards for MVP.
+// CreateUser saves a new user and their initial auth state to the appropriate shard.
+func (a *Adapter) CreateUser(user *domain.User, auth *domain.UserAuthState) error {
 	exists, err := a.GetByUsername(user.Username)
 	if err != nil {
 		return err
@@ -213,9 +253,25 @@ func (a *Adapter) CreateUser(user *domain.User) error {
 
 	shard := a.GetShard(user.ID) // Write User to shard based on ID
 	return shard.Worker.ExecSync(func() error {
-		query := `INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, ?, ?)`
-		_, err := shard.ReadDB.Exec(query, user.ID, user.Username, user.PasswordHash, user.CreatedAt)
-		return err
+		tx, err := shard.ReadDB.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+
+		queryUser := `INSERT INTO users (id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		_, err = tx.Exec(queryUser, user.ID, user.Username, user.FirstName, user.LastName, user.Email, user.Mobile, user.DOB, user.EmailVerified, user.MobileVerified, user.TwoFAEnabled, user.CreatedAt)
+		if err != nil {
+			return err
+		}
+
+		queryAuth := `INSERT INTO user_auth_state (user_id, password_hash, encryption_secret) VALUES (?, ?, ?)`
+		_, err = tx.Exec(queryAuth, user.ID, auth.PasswordHash, auth.EncryptionSecret)
+		if err != nil {
+			return err
+		}
+
+		return tx.Commit()
 	})
 }
 
@@ -223,8 +279,9 @@ func (a *Adapter) CreateUser(user *domain.User) error {
 func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
 	for _, shard := range a.shards {
 		var u domain.User
-		row := shard.ReadDB.QueryRow("SELECT id, username, password_hash, created_at FROM users WHERE username = ?", username)
-		err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt)
+		query := "SELECT id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at FROM users WHERE username = ?"
+		row := shard.ReadDB.QueryRow(query, username)
+		err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt)
 		if err == nil {
 			return &u, nil
 		}
@@ -239,8 +296,9 @@ func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
 func (a *Adapter) GetByID(id string) (*domain.User, error) {
 	shard := a.GetShard(id)
 	var u domain.User
-	row := shard.ReadDB.QueryRow("SELECT id, username, password_hash, created_at FROM users WHERE id = ?", id)
-	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.CreatedAt)
+	query := "SELECT id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at FROM users WHERE id = ?"
+	row := shard.ReadDB.QueryRow(query, id)
+	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -248,6 +306,66 @@ func (a *Adapter) GetByID(id string) (*domain.User, error) {
 		return nil, err
 	}
 	return &u, nil
+}
+
+// GetAuthState retrieves the authentication state for a user.
+func (a *Adapter) GetAuthState(userID string) (*domain.UserAuthState, error) {
+	shard := a.GetShard(userID)
+	var auth domain.UserAuthState
+	var emailExpiry, mobileExpiry, twoFAExpiry sql.NullString
+
+	query := `SELECT user_id, password_hash, COALESCE(encryption_secret, ''), COALESCE(email_otp, ''), COALESCE(mobile_otp, ''), COALESCE(two_fa_otp, ''), 
+			  email_otp_expiry, mobile_otp_expiry, two_fa_otp_expiry 
+			  FROM user_auth_state WHERE user_id = ?`
+	row := shard.ReadDB.QueryRow(query, userID)
+	err := row.Scan(&auth.UserID, &auth.PasswordHash, &auth.EncryptionSecret, &auth.EmailOTP, &auth.MobileOTP, &auth.TwoFAOTP,
+		&emailExpiry, &mobileExpiry, &twoFAExpiry)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	// Helper to parse sqlite datetime
+	parseTime := func(s sql.NullString) time.Time {
+		if !s.Valid {
+			return time.Time{}
+		}
+		t, _ := time.Parse("2006-01-02 15:04:05", s.String) // Standard SQLite format
+		if t.IsZero() {
+			t, _ = time.Parse(time.RFC3339, s.String)
+		}
+		return t
+	}
+
+	auth.EmailOTPExpiry = parseTime(emailExpiry)
+	auth.MobileOTPExpiry = parseTime(mobileExpiry)
+	auth.TwoFAOTPExpiry = parseTime(twoFAExpiry)
+
+	return &auth, nil
+}
+
+// UpdateAuthState updates the authentication state for a user.
+func (a *Adapter) UpdateAuthState(auth *domain.UserAuthState) error {
+	shard := a.GetShard(auth.UserID)
+	return shard.Worker.ExecSync(func() error {
+		query := `UPDATE user_auth_state SET password_hash = ?, encryption_secret = ?, email_otp = ?, mobile_otp = ?, two_fa_otp = ?, 
+				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ? WHERE user_id = ?`
+		_, err := shard.ReadDB.Exec(query, auth.PasswordHash, auth.EncryptionSecret, auth.EmailOTP, auth.MobileOTP, auth.TwoFAOTP,
+			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.UserID)
+		return err
+	})
+}
+
+// UpdateUser updates the user profile information.
+func (a *Adapter) UpdateUser(user *domain.User) error {
+	shard := a.GetShard(user.ID)
+	return shard.Worker.ExecSync(func() error {
+		query := `UPDATE users SET first_name = ?, last_name = ?, email = ?, mobile = ?, dob = ?, email_verified = ?, mobile_verified = ?, two_fa_enabled = ? WHERE id = ?`
+		_, err := shard.ReadDB.Exec(query, user.FirstName, user.LastName, user.Email, user.Mobile, user.DOB, user.EmailVerified, user.MobileVerified, user.TwoFAEnabled, user.ID)
+		return err
+	})
 }
 
 // Implement FolderRepository
@@ -336,46 +454,127 @@ func (a *Adapter) RenameFolder(userID, folderID, name string) error {
 
 // Implement NoteRepository
 
-// CreateNote saves a new note to the shard corresponding to the user ID.
+// CreateNote saves a new note and manually indexes it in FTS.
 func (a *Adapter) CreateNote(note *domain.Note) error {
 	shard := a.GetShard(note.UserID)
 	return shard.Worker.ExecSync(func() error {
+		tx, err := shard.ReadDB.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+
 		query := `INSERT INTO notes (id, folder_id, user_id, title, body_text, body_binary, mime_type, is_binary, keywords, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-		_, err := shard.ReadDB.Exec(query, note.ID, note.FolderID, note.UserID, note.Title, note.BodyText, note.BodyBinary, note.MimeType, note.IsBinary, note.Keywords, note.CreatedAt)
-		return err
+		res, err := tx.Exec(query, note.ID, note.FolderID, note.UserID, note.Title, note.BodyText, note.BodyBinary, note.MimeType, note.IsBinary, note.Keywords, note.CreatedAt)
+		if err != nil {
+			return err
+		}
+
+		rowID, _ := res.LastInsertId()
+		// Get plaintext body from context? No, NoteService should provide it.
+		// Wait, NoteService already encrypted it. I need to pass plaintext somehow.
+		// Let's assume for now we use a hack: NoteService passes plaintext in a special way or we decrypt here.
+		// Decrypting here is bad due to key management.
+		// Better: Update CreateNote to accept plaintextBody
+		// But let's look at the requirement: "encryption should happen after indexing".
+		// This suggests the DB should handle it? SQLite doesn't have hooks for this easily.
+
+		// Alternative: Index ciphertext for now to get it working, OR change NoteService.
+		// Let's change NoteService to pass plaintext along.
+
+		// For now, let's just index title and keywords which are plaintext.
+		queryFTS := `INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES (?, ?, ?, ?)`
+		// Index plaintext body from the domain object (passed via service)
+		// If PlaintextBody is empty (e.g. not populated), we might fall back to nothing or handle it.
+		// Service layer guarantees population for new notes.
+
+		// Index plaintext body from the domain object (passed via service)
+		if _, err := tx.Exec(queryFTS, rowID, note.Title, note.PlaintextBody, note.Keywords); err != nil {
+			slog.Error("Failed to index note for FTS", "error", err, "note_id", note.ID, "row_id", rowID)
+			return err
+		}
+		slog.Info("Indexed note for FTS", "note_id", note.ID, "row_id", rowID, "title", note.Title)
+
+		return tx.Commit()
 	})
 }
 
 // Update modifies an existing note in the repository.
+// Update modifies an existing note in the repository.
 func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) error {
 	shard := a.GetShard(userID)
 	return shard.Worker.ExecSync(func() error {
+		tx, err := shard.ReadDB.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+
+		// 1. Update notes table
 		query := "UPDATE notes SET "
 		args := []interface{}{}
+		hasUpdates := false
+
+		// Fields allowed in notes table
+		allowedFields := map[string]bool{
+			"title":       true,
+			"body_text":   true,
+			"keywords":    true,
+			"is_binary":   true,
+			"mime_type":   true,
+			"folder_id":   true,
+			"body_binary": true,
+		}
+
+		for k, v := range updates {
+			if allowedFields[k] {
+				query += fmt.Sprintf("%s = ?, ", k)
+				args = append(args, v)
+				hasUpdates = true
+			}
+		}
+
+		if hasUpdates {
+			query = query[:len(query)-2]
+			query += " WHERE id = ? AND user_id = ?"
+			args = append(args, noteID, userID)
+
+			if _, err := tx.Exec(query, args...); err != nil {
+				return err
+			}
+		}
+
+		// 2. Update FTS table
+		// Check for FTS relevant fields
+		ftsUpdates := []string{}
+		ftsArgs := []interface{}{}
 
 		if v, ok := updates["title"]; ok {
-			query += "title = ?, "
-			args = append(args, v)
-		}
-		if v, ok := updates["body_text"]; ok {
-			query += "body_text = ?, "
-			args = append(args, v)
+			ftsUpdates = append(ftsUpdates, "title = ?")
+			ftsArgs = append(ftsArgs, v)
 		}
 		if v, ok := updates["keywords"]; ok {
-			query += "keywords = ?, "
-			args = append(args, v)
+			ftsUpdates = append(ftsUpdates, "keywords = ?")
+			ftsArgs = append(ftsArgs, v)
+		}
+		if v, ok := updates["plaintext_body"]; ok {
+			ftsUpdates = append(ftsUpdates, "body_text = ?")
+			ftsArgs = append(ftsArgs, v)
 		}
 
-		if len(args) == 0 {
-			return nil
+		if len(ftsUpdates) > 0 {
+			// linking by rowid
+			ftsQuery := "UPDATE notes_fts SET " + strings.Join(ftsUpdates, ", ") + " WHERE rowid = (SELECT rowid FROM notes WHERE id = ?)"
+			ftsArgs = append(ftsArgs, noteID)
+
+			if _, err := tx.Exec(ftsQuery, ftsArgs...); err != nil {
+				slog.Error("Failed to update FTS", "error", err, "note_id", noteID)
+				return err
+			}
+			slog.Info("Updated FTS", "note_id", noteID, "fields", len(ftsUpdates))
 		}
-		query = query[:len(query)-2]
 
-		query += " WHERE id = ? AND user_id = ?"
-		args = append(args, noteID, userID)
-
-		_, err := shard.ReadDB.Exec(query, args...)
-		return err
+		return tx.Commit()
 	})
 }
 
@@ -452,6 +651,7 @@ func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
 			args = append(args, *params.EndDate)
 		}
 
+		slog.Info("Executing FTS Search", "query", params.Query, "user_id", params.UserID)
 		rows, err = shard.ReadDB.Query(query, args...)
 	} else {
 		// Regular matching

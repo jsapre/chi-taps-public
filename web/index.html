@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GoNotes</title>
+    <title>ChiNotes</title>
     <link rel="stylesheet" href="/css/style.css?v=3">
 </head>
 
@@ -12,7 +12,7 @@
     <div id="app">
         <div id="auth-overlay" class="overlay">
             <div class="auth-box">
-                <h2>Welcome to GoNotes</h2>
+                <h2>Welcome to ChiNotes</h2>
                 <div class="tabs">
                     <button id="tab-login" class="active">Login</button>
                     <button id="tab-register">Register</button>
@@ -20,12 +20,19 @@
                 <div id="form-login">
                     <input type="text" id="login-username" placeholder="Username">
                     <input type="password" id="login-password" placeholder="Password">
+                    <div id="2fa-group" style="display: none; margin-top: 10px;">
+                        <input type="text" id="login-otp" placeholder="Enter 2FA Code">
+                    </div>
                     <button id="btn-login">Login</button>
                 </div>
                 <div id="form-register" style="display:none;">
                     <input type="text" id="reg-username" placeholder="Choose Username">
                     <input type="password" id="reg-password" placeholder="Choose Password">
-                    <button id="btn-register">Register</button>
+                    <input type="text" id="reg-firstname" placeholder="First Name" style="margin-top: 5px;">
+                    <input type="text" id="reg-lastname" placeholder="Last Name" style="margin-top: 5px;">
+                    <input type="email" id="reg-email" placeholder="Email" style="margin-top: 5px;">
+                    <input type="text" id="reg-mobile" placeholder="Mobile Number" style="margin-top: 5px;">
+                    <button id="btn-register" style="margin-top: 15px;">Register</button>
                 </div>
                 <p id="auth-error" class="error"></p>
             </div>

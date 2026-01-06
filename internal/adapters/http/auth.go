@@ -23,7 +23,12 @@ type RegisterRequest struct {
 	Password string `json:"password"`
 }
 
-// Login handles the user login request and returns a JWT token.
+type Verify2FARequest struct {
+	UserID string `json:"user_id"`
+	OTP    string `json:"otp"`
+}
+
+// Login handles the user login request and returns a JWT token or 2FA requirement.
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -31,17 +36,44 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.Service.Login(req.Username, req.Password)
+	result, needs2FA, err := h.Service.Login(req.Username, req.Password)
 	if err != nil {
-		// Differentiating errors would be better (401 vs 500)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
-		"token":    token,
+	if needs2FA {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"needs_2fa": true,
+			"user_id":   result,
+		})
+		return
+	}
+
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"token":    result,
 		"username": req.Username,
+	})
+}
+
+// Verify2FA handles the 2FA verification request.
+func (h *AuthHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
+	var req Verify2FARequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		return
+	}
+
+	token, err := h.Service.Verify2FA(req.UserID, req.OTP)
+	if err != nil {
+		http.Error(w, "Invalid or expired OTP", http.StatusUnauthorized)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"token": token,
 	})
 }
 

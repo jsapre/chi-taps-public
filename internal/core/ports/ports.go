@@ -6,9 +6,12 @@ import (
 
 // Driven Ports (Secondary)
 type UserRepository interface {
-	CreateUser(user *domain.User) error
+	CreateUser(user *domain.User, auth *domain.UserAuthState) error
 	GetByUsername(username string) (*domain.User, error)
 	GetByID(id string) (*domain.User, error)
+	GetAuthState(userID string) (*domain.UserAuthState, error)
+	UpdateAuthState(auth *domain.UserAuthState) error
+	UpdateUser(user *domain.User) error
 }
 
 type FolderRepository interface {
@@ -31,8 +34,9 @@ type NoteRepository interface {
 
 // Driving Ports (Primary) - Services
 type AuthService interface {
-	Login(username, password string) (string, error)
+	Login(username, password string) (string, bool, error) // Returns token OR userID, needs2FA, error
 	Register(username, password string) (*domain.User, error)
+	Verify2FA(userID, otp string) (string, error)
 }
 
 type NoteService interface {

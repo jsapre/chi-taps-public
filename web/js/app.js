@@ -68,13 +68,41 @@ function checkAuth() {
 
 async function login(username, password) {
     try {
+        const otpInput = document.getElementById('login-otp');
+        const otp = otpInput.value;
+
+        // If OTP is visible and has value, we are verifying 2FA
+        if (document.getElementById('2fa-group').style.display !== 'none' && otp) {
+            const res = await fetch(`${API_BASE}/verify-2fa`, {
+                method: 'POST',
+                body: JSON.stringify({ user_id: localStorage.getItem('temp_user_id'), otp }),
+                headers: { 'Content-Type': 'application/json' }
+            });
+            if (!res.ok) throw new Error('Invalid OTP');
+            const data = await res.json();
+            token = data.token;
+            localStorage.setItem('token', token);
+            localStorage.setItem('username', username);
+            checkAuth();
+            return;
+        }
+
         const res = await fetch(`${API_BASE}/login`, {
             method: 'POST',
             body: JSON.stringify({ username, password }),
             headers: { 'Content-Type': 'application/json' }
         });
+
         if (!res.ok) throw new Error('Login failed');
         const data = await res.json();
+
+        if (data.needs_2fa) {
+            document.getElementById('2fa-group').style.display = 'block';
+            localStorage.setItem('temp_user_id', data.user_id);
+            alert("2FA Required: Please enter the code sent to your email (Mock: 123456)");
+            return;
+        }
+
         token = data.token;
         localStorage.setItem('token', token);
         localStorage.setItem('username', data.username);
@@ -85,10 +113,22 @@ async function login(username, password) {
 }
 
 async function register(username, password) {
+    const firstName = document.getElementById('reg-firstname').value;
+    const lastName = document.getElementById('reg-lastname').value;
+    const email = document.getElementById('reg-email').value;
+    const mobile = document.getElementById('reg-mobile').value;
+
     try {
         const res = await fetch(`${API_BASE}/register`, {
             method: 'POST',
-            body: JSON.stringify({ username, password }),
+            body: JSON.stringify({
+                username,
+                password,
+                first_name: firstName,
+                last_name: lastName,
+                email: email,
+                mobile: mobile
+            }),
             headers: { 'Content-Type': 'application/json' }
         });
         if (!res.ok) throw new Error('Registration failed');
@@ -368,6 +408,12 @@ async function selectNote(listNote) {
     const res = await fetch(`${API_BASE}/notes/${listNote.id}`, {
         headers: { 'Authorization': `Bearer ${token}` }
     });
+
+    if (res.status === 401) {
+        logout();
+        return;
+    }
+
     if (!res.ok) {
         console.error("Failed to fetch full note details");
         return;
@@ -461,8 +507,9 @@ function renderEditorState(note) {
 // Note Save
 async function saveNote() {
     if (!currentNoteID) return;
-    const binView = document.getElementById('binary-viewer');
-    if (binView && !binView.classList.contains('hidden')) return;
+
+    // Allow saving binary notes (updates title/keywords)
+    // Removed the binary-viewer check
 
     app.saveStatus.innerText = "Saving...";
     try {

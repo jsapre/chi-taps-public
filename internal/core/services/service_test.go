@@ -10,13 +10,15 @@ import (
 // MockUserRepository implements ports.UserRepository
 type MockUserRepository struct {
 	users map[string]*domain.User
+	auth  map[string]*domain.UserAuthState
 }
 
-func (m *MockUserRepository) CreateUser(user *domain.User) error {
+func (m *MockUserRepository) CreateUser(user *domain.User, auth *domain.UserAuthState) error {
 	if _, ok := m.users[user.Username]; ok {
 		return errors.New("already exists")
 	}
 	m.users[user.Username] = user
+	m.auth[user.ID] = auth
 	return nil
 }
 
@@ -33,9 +35,28 @@ func (m *MockUserRepository) GetByID(id string) (*domain.User, error) {
 	return nil, nil
 }
 
+func (m *MockUserRepository) GetAuthState(userID string) (*domain.UserAuthState, error) {
+	return m.auth[userID], nil
+}
+
+func (m *MockUserRepository) UpdateAuthState(auth *domain.UserAuthState) error {
+	m.auth[auth.UserID] = auth
+	return nil
+}
+
+func (m *MockUserRepository) UpdateUser(user *domain.User) error {
+	for k, u := range m.users {
+		if u.ID == user.ID {
+			m.users[k] = user
+			break
+		}
+	}
+	return nil
+}
+
 func TestAuthService_Register(t *testing.T) {
-	repo := &MockUserRepository{users: make(map[string]*domain.User)}
-	svc := NewAuthService(repo, "secret")
+	repo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
+	svc := NewAuthService(repo, "secret", "masterkey")
 
 	user, err := svc.Register("testuser", "password")
 	if err != nil {
@@ -52,21 +73,25 @@ func TestAuthService_Register(t *testing.T) {
 }
 
 func TestAuthService_Login(t *testing.T) {
-	repo := &MockUserRepository{users: make(map[string]*domain.User)}
-	svc := NewAuthService(repo, "secret")
+	repo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
+	svc := NewAuthService(repo, "secret", "masterkey")
 
 	_, _ = svc.Register("testuser", "password")
 
-	token, err := svc.Login("testuser", "password")
+	token, needs2FA, err := svc.Login("testuser", "password")
 	if err != nil {
 		t.Fatalf("Login failed: %v", err)
+	}
+
+	if needs2FA {
+		t.Error("Expected no 2FA for default user")
 	}
 
 	if token == "" {
 		t.Error("Expected token, got empty string")
 	}
 
-	_, err = svc.Login("testuser", "wrongpassword")
+	_, _, err = svc.Login("testuser", "wrongpassword")
 	if err == nil {
 		t.Error("Expected error for wrong password, got nil")
 	}
@@ -130,7 +155,11 @@ func (m *MockNoteRepository) MoveNotes(userID string, noteIDs []string, destFold
 
 func TestNoteService_CreateNote(t *testing.T) {
 	repo := &MockNoteRepository{notes: make(map[string]*domain.Note)}
-	svc := NewNoteService(repo)
+	userRepo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
+	svc := NewNoteService(repo, userRepo, "masterkey")
+
+	// Pre-create user and auth state for encryption
+	userRepo.CreateUser(&domain.User{ID: "user1", Username: "user1"}, &domain.UserAuthState{UserID: "user1", EncryptionSecret: "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY="})
 
 	note := &domain.Note{
 		UserID:   "user1",
@@ -161,7 +190,8 @@ func TestNoteService_CreateNote(t *testing.T) {
 
 func TestNoteService_MoveNotes(t *testing.T) {
 	repo := &MockNoteRepository{notes: make(map[string]*domain.Note)}
-	svc := NewNoteService(repo)
+	userRepo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
+	svc := NewNoteService(repo, userRepo, "masterkey")
 
 	n1 := &domain.Note{ID: "n1", UserID: "u1", FolderID: "f1"}
 	n2 := &domain.Note{ID: "n2", UserID: "u1", FolderID: "f1"}
@@ -180,64 +210,64 @@ func TestNoteService_MoveNotes(t *testing.T) {
 
 // MockFolderRepository implements ports.FolderRepository
 type MockFolderRepository struct {
-folders map[string]*domain.Folder
+	folders map[string]*domain.Folder
 }
 
 func (m *MockFolderRepository) CreateFolder(folder *domain.Folder) error {
-m.folders[folder.ID] = folder
-return nil
+	m.folders[folder.ID] = folder
+	return nil
 }
 
 func (m *MockFolderRepository) GetFolders(userID string) ([]*domain.Folder, error) {
-var result []*domain.Folder
-for _, f := range m.folders {
-if f.UserID == userID {
-result = append(result, f)
-}
-}
-return result, nil
+	var result []*domain.Folder
+	for _, f := range m.folders {
+		if f.UserID == userID {
+			result = append(result, f)
+		}
+	}
+	return result, nil
 }
 
 func (m *MockFolderRepository) GetFolder(userID, folderID string) (*domain.Folder, error) {
-f, ok := m.folders[folderID]
-if ok && f.UserID == userID {
-return f, nil
-}
-return nil, nil
+	f, ok := m.folders[folderID]
+	if ok && f.UserID == userID {
+		return f, nil
+	}
+	return nil, nil
 }
 
 func (m *MockFolderRepository) DeleteFolder(userID, folderID string) error {
-delete(m.folders, folderID)
-return nil
+	delete(m.folders, folderID)
+	return nil
 }
 
 func (m *MockFolderRepository) RenameFolder(userID, folderID, name string) error {
-if f, ok := m.folders[folderID]; ok && f.UserID == userID {
-f.Name = name
-}
-return nil
+	if f, ok := m.folders[folderID]; ok && f.UserID == userID {
+		f.Name = name
+	}
+	return nil
 }
 
 func TestFolderService_CreateFolder(t *testing.T) {
-repo := &MockFolderRepository{folders: make(map[string]*domain.Folder)}
-svc := NewFolderService(repo)
+	repo := &MockFolderRepository{folders: make(map[string]*domain.Folder)}
+	svc := NewFolderService(repo)
 
-folder, err := svc.CreateFolder("My Folder", "user1")
-if err != nil {
-t.Fatalf("CreateFolder failed: %v", err)
-}
+	folder, err := svc.CreateFolder("My Folder", "user1")
+	if err != nil {
+		t.Fatalf("CreateFolder failed: %v", err)
+	}
 
-if folder.Name != "My Folder" {
-t.Errorf("Expected folder name My Folder, got %s", folder.Name)
-}
+	if folder.Name != "My Folder" {
+		t.Errorf("Expected folder name My Folder, got %s", folder.Name)
+	}
 
-if folder.ID == "" {
-t.Error("Expected folder ID to be generated")
-}
+	if folder.ID == "" {
+		t.Error("Expected folder ID to be generated")
+	}
 
-// Test empty name validation
-_, err = svc.CreateFolder("", "user1")
-if err == nil {
-t.Error("Expected error for empty folder name, got nil")
-}
+	// Test empty name validation
+	_, err = svc.CreateFolder("", "user1")
+	if err == nil {
+		t.Error("Expected error for empty folder name, got nil")
+	}
 }

@@ -23,6 +23,7 @@ type Config struct {
 	LogMaxBackups        int      `json:"log_max_backups"`
 	LogMaxAge            int      `json:"log_max_age_days"`
 	LogCompress          bool     `json:"log_compress"`
+	MasterKey            string   `json:"master_key"`
 }
 
 var _cfg *Config
@@ -37,6 +38,7 @@ func init() {
 	_cfg = cfg
 }
 
+// loadConfig loads the configuration from config.json and environment variables
 func loadConfig() (*Config, error) {
 	// Load .env first (contain override or sensitive defaults)
 	_ = godotenv.Load()
@@ -54,6 +56,7 @@ func loadConfig() (*Config, error) {
 		LogMaxBackups:        5,
 		LogMaxAge:            30,
 		LogCompress:          true,
+		MasterKey:            "super-secret-master-key-32-chars-",
 	}
 
 	// Try to read config.json
@@ -72,6 +75,9 @@ func loadConfig() (*Config, error) {
 	}
 	if secret := os.Getenv("JWT_SECRET"); secret != "" {
 		cfg.JWTSecret = secret
+	}
+	if masterKey := os.Getenv("MASTER_KEY"); masterKey != "" {
+		cfg.MasterKey = masterKey
 	}
 	if req := os.Getenv("RATE_LIMIT_REQ"); req != "" {
 		if val, err := strconv.Atoi(req); err == nil {
