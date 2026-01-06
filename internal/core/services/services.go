@@ -4,6 +4,7 @@ package services
 import (
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -191,15 +192,19 @@ func (s *NoteService) Get(userID, noteID string) (*domain.Note, error) {
 
 	if note.BodyText != "" {
 		decrypted, err := auth.Decrypt(note.BodyText, key)
-		if err == nil {
-			note.BodyText = string(decrypted)
+		if err != nil {
+			slog.Error("Failed to decrypt note body", "note_id", noteID, "error", err)
+			return nil, errors.New("failed to decrypt note content")
 		}
+		note.BodyText = string(decrypted)
 	}
 	if len(note.BodyBinary) > 0 {
 		decrypted, err := auth.Decrypt(string(note.BodyBinary), key)
-		if err == nil {
-			note.BodyBinary = decrypted
+		if err != nil {
+			slog.Error("Failed to decrypt note binary", "note_id", noteID, "error", err)
+			return nil, errors.New("failed to decrypt note content")
 		}
+		note.BodyBinary = decrypted
 	}
 
 	return note, nil

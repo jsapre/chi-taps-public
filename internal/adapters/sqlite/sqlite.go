@@ -135,6 +135,7 @@ func (a *Adapter) initSchema() error {
 		email_otp_expiry DATETIME,
 		mobile_otp_expiry DATETIME,
 		two_fa_otp_expiry DATETIME,
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
 
@@ -178,6 +179,7 @@ func (a *Adapter) initSchema() error {
 	migrationUserEmailVerified := `ALTER TABLE users ADD COLUMN email_verified BOOLEAN DEFAULT 0`
 	migrationUserMobileVerified := `ALTER TABLE users ADD COLUMN mobile_verified BOOLEAN DEFAULT 0`
 	migrationUserTwoFAEnabled := `ALTER TABLE users ADD COLUMN two_fa_enabled BOOLEAN DEFAULT 0`
+	migrationUserAuthStateUpdatedAt := `ALTER TABLE user_auth_state ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
 
 	// Migration to move password_hash to user_auth_state if it exists in users table
 	migrationMovePassword := `
@@ -210,7 +212,9 @@ func (a *Adapter) initSchema() error {
 		_, _ = shard.ReadDB.Exec(migrationUserDOB)
 		_, _ = shard.ReadDB.Exec(migrationUserEmailVerified)
 		_, _ = shard.ReadDB.Exec(migrationUserMobileVerified)
+
 		_, _ = shard.ReadDB.Exec(migrationUserTwoFAEnabled)
+		_, _ = shard.ReadDB.Exec(migrationUserAuthStateUpdatedAt)
 
 		// Move password hash and drop column (if supported/needed)
 		if _, err := shard.ReadDB.Exec(migrationMovePassword); err == nil {
@@ -351,7 +355,7 @@ func (a *Adapter) UpdateAuthState(auth *domain.UserAuthState) error {
 	shard := a.GetShard(auth.UserID)
 	return shard.Worker.ExecSync(func() error {
 		query := `UPDATE user_auth_state SET password_hash = ?, encryption_secret = ?, email_otp = ?, mobile_otp = ?, two_fa_otp = ?, 
-				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ? WHERE user_id = ?`
+				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
 		_, err := shard.ReadDB.Exec(query, auth.PasswordHash, auth.EncryptionSecret, auth.EmailOTP, auth.MobileOTP, auth.TwoFAOTP,
 			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.UserID)
 		return err

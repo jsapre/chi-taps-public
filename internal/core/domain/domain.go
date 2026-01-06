@@ -33,6 +33,7 @@ type UserAuthState struct {
 	EmailOTPExpiry   time.Time `json:"-"`
 	MobileOTPExpiry  time.Time `json:"-"`
 	TwoFAOTPExpiry   time.Time `json:"-"`
+	UpdatedAt        time.Time `json:"-"`
 }
 
 type Folder struct {

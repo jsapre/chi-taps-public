@@ -438,6 +438,7 @@ async function selectNote(listNote) {
     const binView = document.getElementById('binary-viewer');
     if (note.is_binary) {
         app.noteBody.classList.add('hidden');
+        app.noteBody.value = ''; // Ensure cleared so it doesn't get sent accidentally
         if (!binView) {
             // Create if missing
             const div = document.createElement('div');
@@ -509,17 +510,24 @@ async function saveNote() {
     if (!currentNoteID) return;
 
     // Allow saving binary notes (updates title/keywords)
-    // Removed the binary-viewer check
 
     app.saveStatus.innerText = "Saving...";
+
+    const payload = {
+        title: app.noteTitle.value,
+        keywords: app.noteKeywords.value
+    };
+
+    // Only include body_text if not binary (binary viewer is hidden or non-existent)
+    const binView = document.getElementById('binary-viewer');
+    if (!binView || binView.classList.contains('hidden')) {
+        payload.body_text = app.noteBody.value;
+    }
+
     try {
         const res = await fetch(`${API_BASE}/notes/${currentNoteID}`, {
             method: 'PATCH',
-            body: JSON.stringify({
-                title: app.noteTitle.value,
-                body_text: app.noteBody.value,
-                keywords: app.noteKeywords.value
-            }),
+            body: JSON.stringify(payload),
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${token}`
