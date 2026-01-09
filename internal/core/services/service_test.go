@@ -58,7 +58,7 @@ func TestAuthService_Register(t *testing.T) {
 	repo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
 	svc := NewAuthService(repo, "secret", "masterkey")
 
-	user, err := svc.Register("testuser", "password")
+	user, err := svc.Register(&domain.User{Username: "testuser"}, "password")
 	if err != nil {
 		t.Fatalf("Register failed: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestAuthService_Login(t *testing.T) {
 	repo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
 	svc := NewAuthService(repo, "secret", "masterkey")
 
-	_, _ = svc.Register("testuser", "password")
+	_, _ = svc.Register(&domain.User{Username: "testuser"}, "password")
 
 	token, needs2FA, err := svc.Login("testuser", "password")
 	if err != nil {
@@ -148,6 +148,15 @@ func (m *MockNoteRepository) MoveNotes(userID string, noteIDs []string, destFold
 	for _, id := range noteIDs {
 		if n, ok := m.notes[id]; ok && n.UserID == userID {
 			n.FolderID = destFolderID
+		}
+	}
+	return nil
+}
+
+func (m *MockNoteRepository) BulkDelete(userID string, noteIDs []string) error {
+	for _, id := range noteIDs {
+		if n, ok := m.notes[id]; ok && n.UserID == userID {
+			delete(m.notes, id)
 		}
 	}
 	return nil

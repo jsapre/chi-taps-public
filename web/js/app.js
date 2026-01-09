@@ -633,30 +633,26 @@ if (app.btnUpload) {
         if (!file) return;
         if (!currentFolderID) return alert("Select a folder first");
 
-        const reader = new FileReader();
-        reader.onload = async (ev) => {
-            const base64 = ev.target.result.split(',')[1];
-            // Create Binary Note
-            await fetch(`${API_BASE}/notes`, {
+        const formData = new FormData();
+        formData.append('title', file.name);
+        formData.append('folder_id', currentFolderID);
+        formData.append('is_binary', 'true');
+        formData.append('file', file);
+
+        try {
+            const res = await fetch(`${API_BASE}/notes`, {
                 method: 'POST',
-                body: JSON.stringify({
-                    title: file.name,
-                    body_text: '',
-                    body_binary: base64, // Send as base64 string
-                    is_binary: true,
-                    mime_type: file.type || 'application/octet-stream',
-                    folder_id: currentFolderID,
-                }),
+                body: formData,
                 headers: {
-                    'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 }
             });
-            // Reload
+            if (!res.ok) throw new Error("Upload failed");
             loadNotes(currentFolderID);
             app.fileInput.value = ''; // Reset
-        };
-        reader.readAsDataURL(file);
+        } catch (err) {
+            alert(err.message);
+        }
     };
 }
 

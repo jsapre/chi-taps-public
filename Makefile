@@ -4,6 +4,8 @@ BINARY_NAME=server
 CLIENT_BINARY_NAME=client
 BUILD_DIR=build
 DIST_DIR=dist
+LOCAL_DEPLOYMENT_DIR ?= ~/projects/temp/deployment_2026
+
 
 run:
 	go run main.go
@@ -34,3 +36,10 @@ bundle: build
 
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR) $(BINARY_NAME) release.tar.gz
+
+local-deploy: clean bundle
+	rm -rf $(LOCAL_DEPLOYMENT_DIR)
+	mkdir -p $(LOCAL_DEPLOYMENT_DIR)
+	tar -xzvf release.tar.gz -C $(LOCAL_DEPLOYMENT_DIR)
+	@echo "Deployed to $(LOCAL_DEPLOYMENT_DIR)"
+

@@ -92,6 +92,8 @@ func main() {
 				noteHandler.CreateNote(w, r)
 			case "/notes/move", "/notes/move/":
 				noteHandler.MoveNotes(w, r)
+			case "/notes/bulk-delete", "/notes/bulk-delete/":
+				noteHandler.BulkDeleteNotes(w, r)
 			default:
 				http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			}

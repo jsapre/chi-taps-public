@@ -41,7 +41,7 @@ func BenchmarkConcurrency(b *testing.B) {
 	for i := 0; i < numUsers; i++ {
 		username := fmt.Sprintf("user%d", b.N+i) // Unique per run if needed
 		password := "pass"
-		u, _ := authSvc.Register(username, password)
+		u, _ := authSvc.Register(&domain.User{Username: username}, password)
 		userIDs[i] = u.ID
 	}
 

@@ -49,8 +49,10 @@ type Note struct {
 	FolderID      string    `json:"folder_id"` // Required
 	Title         string    `json:"title"`
 	BodyText      string    `json:"body_text"`
+	BodyTextEnc   []byte    `json:"-"` // Encrypted blob
 	PlaintextBody string    `json:"-"` // Internal use for FTS indexing
 	BodyBinary    []byte    `json:"body_binary,omitempty"`
+	BodyBinaryEnc []byte    `json:"-"` // Encrypted blob
 	MimeType      string    `json:"mime_type,omitempty"`
 	IsBinary      bool      `json:"is_binary"`
 	Keywords      string    `json:"keywords"`

@@ -30,12 +30,13 @@ type NoteRepository interface {
 	Search(params domain.SearchParams) ([]*domain.Note, error)
 	GetByFolder(userID, folderID string) ([]*domain.Note, error)
 	MoveNotes(userID string, noteIDs []string, destFolderID string) error
+	BulkDelete(userID string, noteIDs []string) error
 }
 
 // Driving Ports (Primary) - Services
 type AuthService interface {
 	Login(username, password string) (string, bool, error) // Returns token OR userID, needs2FA, error
-	Register(username, password string) (*domain.User, error)
+	Register(user *domain.User, password string) (*domain.User, error)
 	Verify2FA(userID, otp string) (string, error)
 }
 
@@ -47,6 +48,7 @@ type NoteService interface {
 	Delete(userID, noteID string) error
 	GetByFolder(userID, folderID string) ([]*domain.Note, error)
 	MoveNotes(userID string, noteIDs []string, destFolderID string) error
+	BulkDelete(userID string, noteIDs []string) error
 }
 
 type FolderService interface {

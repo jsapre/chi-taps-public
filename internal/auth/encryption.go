@@ -4,39 +4,38 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"encoding/base64"
+	"crypto/sha256"
 	"errors"
 	"io"
+
+	"golang.org/x/crypto/pbkdf2"
 )
 
 // Encrypt encrypts plaintext using the given key (AES-256-GCM).
-func Encrypt(plaintext []byte, key []byte) (string, error) {
+// Returns the raw encrypted bytes (nonce + ciphertext + tag).
+func Encrypt(plaintext []byte, key []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", err
-	}
-
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", err
-	}
-
-	nonce := make([]byte, gcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return "", err
-	}
-
-	ciphertext := gcm.Seal(nonce, nonce, plaintext, nil)
-	return base64.StdEncoding.EncodeToString(ciphertext), nil
-}
-
-// Decrypt decrypts base64 encoded ciphertext using the given key.
-func Decrypt(cryptoText string, key []byte) ([]byte, error) {
-	ciphertext, err := base64.StdEncoding.DecodeString(cryptoText)
 	if err != nil {
 		return nil, err
 	}
 
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, err
+	}
+
+	// Seal appends the ciphertext to the nonce
+	ciphertext := gcm.Seal(nonce, nonce, plaintext, nil)
+	return ciphertext, nil
+}
+
+// Decrypt decrypts raw ciphertext bytes using the given key.
+func Decrypt(data []byte, key []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
@@ -48,33 +47,18 @@ func Decrypt(cryptoText string, key []byte) ([]byte, error) {
 	}
 
 	nonceSize := gcm.NonceSize()
-	if len(ciphertext) < nonceSize {
+	if len(data) < nonceSize {
 		return nil, errors.New("ciphertext too short")
 	}
 
-	nonce, ciphertext := ciphertext[:nonceSize], ciphertext[nonceSize:]
+	nonce, ciphertext := data[:nonceSize], data[nonceSize:]
 	return gcm.Open(nil, nonce, ciphertext, nil)
 }
 
-// DeriveKey generates a 32-byte key from a master key and a user-specific secret.
-// For simplicity, we just hash them together or use a simple XOR if they are already keys.
-// In a real app, use HKDF.
+// DeriveKey generates a 32-byte key from a master key and a user-specific secret using PBKDF2.
 func DeriveKey(masterKey, userSecret []byte) []byte {
-	// Simple implementation for now: XOR or basic combination
-	// A better way would be HKDF-SHA256
-	key := make([]byte, 32)
-	for i := 0; i < 32; i++ {
-		m := byte(0)
-		if i < len(masterKey) {
-			m = masterKey[i]
-		}
-		u := byte(0)
-		if i < len(userSecret) {
-			u = userSecret[i]
-		}
-		key[i] = m ^ u
-	}
-	return key
+	// salt is userSecret, iterations 4096, keylen 32, sha256
+	return pbkdf2.Key(masterKey, userSecret, 4096, 32, sha256.New)
 }
 
 // GenerateRandomKey generates a random 32-byte key.

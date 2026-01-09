@@ -1,7 +1,9 @@
 package http
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,9 +25,41 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(middleware.UserIDKey).(string)
 
 	var n domain.Note
-	if err := json.NewDecoder(r.Body).Decode(&n); err != nil {
-		http.Error(w, "Invalid Body", http.StatusBadRequest)
-		return
+
+	contentType := r.Header.Get("Content-Type")
+	if strings.HasPrefix(contentType, "multipart/form-data") {
+		if err := r.ParseMultipartForm(10 << 20); err != nil { // 10MB limit
+			http.Error(w, "Parse Form Error", http.StatusBadRequest)
+			return
+		}
+
+		n.Title = r.FormValue("title")
+		n.FolderID = r.FormValue("folder_id")
+		n.IsBinary = r.FormValue("is_binary") == "true"
+
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, "File Error", http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+
+		n.MimeType = header.Header.Get("Content-Type")
+		if n.MimeType == "" {
+			n.MimeType = "application/octet-stream"
+		}
+
+		buf := new(bytes.Buffer)
+		if _, err := io.Copy(buf, file); err != nil {
+			http.Error(w, "File Read Error", http.StatusInternalServerError)
+			return
+		}
+		n.BodyBinary = buf.Bytes()
+	} else {
+		if err := json.NewDecoder(r.Body).Decode(&n); err != nil {
+			http.Error(w, "Invalid Body", http.StatusBadRequest)
+			return
+		}
 	}
 
 	n.UserID = userID
@@ -171,6 +205,30 @@ func (h *NoteHandler) MoveNotes(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.Service.MoveNotes(userID, req.NoteIDs, req.DestFolderID); err != nil {
 		http.Error(w, "Move Failed: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+}
+
+type BulkDeleteNotesRequest struct {
+	NoteIDs []string `json:"note_ids"`
+}
+
+// BulkDeleteNotes handles the request to delete multiple notes.
+func (h *NoteHandler) BulkDeleteNotes(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(string)
+
+	var req BulkDeleteNotesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid Request Body", http.StatusBadRequest)
+		return
+	}
+
+	// Service assumes validation of IDs ownership via repository or we trust ID + UserID combo in SQL
+	if err := h.Service.BulkDelete(userID, req.NoteIDs); err != nil {
+		http.Error(w, "Bulk Delete Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 

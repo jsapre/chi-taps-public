@@ -14,6 +14,9 @@ import (
 	"tnchi.com/goweb/internal/core/ports"
 )
 
+// _UserSecreteCache stores user secrets for encryption/decryption
+var _UserSecreteCache map[string][]byte = make(map[string][]byte)
+
 // AuthService handles user authentication and registration.
 type AuthService struct {
 	repo      ports.UserRepository
@@ -85,8 +88,10 @@ func (s *AuthService) Verify2FA(userID, otp string) (string, error) {
 }
 
 // Register creates a new user account.
-func (s *AuthService) Register(username, password string) (*domain.User, error) {
-	id := uuid.New().String()
+func (s *AuthService) Register(user *domain.User, password string) (*domain.User, error) {
+	if user.ID == "" {
+		user.ID = uuid.New().String()
+	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -98,14 +103,10 @@ func (s *AuthService) Register(username, password string) (*domain.User, error) 
 		return nil, err
 	}
 
-	user := &domain.User{
-		ID:        id,
-		Username:  username,
-		CreatedAt: time.Now(),
-	}
+	user.CreatedAt = time.Now()
 
 	authState := &domain.UserAuthState{
-		UserID:           id,
+		UserID:           user.ID,
 		PasswordHash:     string(hash),
 		EncryptionSecret: base64.StdEncoding.EncodeToString(encryptionSecret),
 	}
@@ -143,33 +144,36 @@ func (s *NoteService) CreateNote(note *domain.Note) error {
 	}
 	note.CreatedAt = time.Now()
 
-	// Encryption
-	authData, err := s.userRepo.GetAuthState(note.UserID)
-	if err != nil {
-		return err
+	userKey, ok := _UserSecreteCache[note.UserID]
+	if !ok {
+		// Encryption
+		authData, err := s.userRepo.GetAuthState(note.UserID)
+		if err != nil {
+			return err
+		}
+		userSecret, _ := base64.StdEncoding.DecodeString(authData.EncryptionSecret)
+		userKey = auth.DeriveKey([]byte(s.masterKey), userSecret)
+		_UserSecreteCache[note.UserID] = userKey
+	} else {
+		slog.Info("User key found in cache", "user_id", note.UserID)
 	}
-	userSecret, _ := base64.StdEncoding.DecodeString(authData.EncryptionSecret)
-	key := auth.DeriveKey([]byte(s.masterKey), userSecret)
 
 	if note.BodyText != "" {
 		// Save plaintext for FTS
 		note.PlaintextBody = note.BodyText
 
-		encryptedBody, err := auth.Encrypt([]byte(note.BodyText), key)
+		encryptedBody, err := auth.Encrypt([]byte(note.BodyText), userKey)
 		if err != nil {
 			return err
 		}
-		// Note: We need to keep plaintext for FTS if triggers handle it,
-		// but since we want encryption at rest, we'll store ciphertext in notes table.
-		// The repository will handle indexing plaintext in notes_fts.
-		note.BodyText = encryptedBody
+		note.BodyTextEnc = encryptedBody
 	}
 	if len(note.BodyBinary) > 0 {
-		encryptedBinary, err := auth.Encrypt(note.BodyBinary, key)
+		encryptedBinary, err := auth.Encrypt(note.BodyBinary, userKey)
 		if err != nil {
 			return err
 		}
-		note.BodyBinary = []byte(encryptedBinary)
+		note.BodyBinaryEnc = encryptedBinary
 	}
 
 	return s.repo.CreateNote(note)
@@ -183,23 +187,30 @@ func (s *NoteService) Get(userID, noteID string) (*domain.Note, error) {
 	}
 
 	// Decryption
-	authData, err := s.userRepo.GetAuthState(userID)
-	if err != nil {
-		return nil, err
+	userKey, ok := _UserSecreteCache[userID]
+	if !ok {
+		// Encryption
+		authData, err := s.userRepo.GetAuthState(userID)
+		if err != nil {
+			return nil, err
+		}
+		userSecret, _ := base64.StdEncoding.DecodeString(authData.EncryptionSecret)
+		userKey = auth.DeriveKey([]byte(s.masterKey), userSecret)
+		_UserSecreteCache[userID] = userKey
+	} else {
+		slog.Info("User key found in cache", "user_id", userID)
 	}
-	userSecret, _ := base64.StdEncoding.DecodeString(authData.EncryptionSecret)
-	key := auth.DeriveKey([]byte(s.masterKey), userSecret)
 
-	if note.BodyText != "" {
-		decrypted, err := auth.Decrypt(note.BodyText, key)
+	if len(note.BodyTextEnc) > 0 && !note.IsBinary {
+		decrypted, err := auth.Decrypt(note.BodyTextEnc, userKey)
 		if err != nil {
 			slog.Error("Failed to decrypt note body", "note_id", noteID, "error", err)
 			return nil, errors.New("failed to decrypt note content")
 		}
 		note.BodyText = string(decrypted)
 	}
-	if len(note.BodyBinary) > 0 {
-		decrypted, err := auth.Decrypt(string(note.BodyBinary), key)
+	if len(note.BodyBinaryEnc) > 0 && note.IsBinary {
+		decrypted, err := auth.Decrypt(note.BodyBinaryEnc, userKey)
 		if err != nil {
 			slog.Error("Failed to decrypt note binary", "note_id", noteID, "error", err)
 			return nil, errors.New("failed to decrypt note content")
@@ -219,54 +230,60 @@ func (s *NoteService) Search(params domain.SearchParams) ([]*domain.Note, error)
 // Update modifies an existing note.
 func (s *NoteService) Update(userID, noteID string, updates map[string]interface{}) error {
 	// Encryption Logic
-	authData, err := s.userRepo.GetAuthState(userID)
-	if err != nil {
-		return err
+	userKey, ok := _UserSecreteCache[userID]
+	if !ok {
+		// Encryption
+		authData, err := s.userRepo.GetAuthState(userID)
+		if err != nil {
+			return err
+		}
+		userSecret, _ := base64.StdEncoding.DecodeString(authData.EncryptionSecret)
+		userKey = auth.DeriveKey([]byte(s.masterKey), userSecret)
+		_UserSecreteCache[userID] = userKey
+	} else {
+		slog.Info("User key found in cache", "user_id", userID)
 	}
-	userSecret, _ := base64.StdEncoding.DecodeString(authData.EncryptionSecret)
-	key := auth.DeriveKey([]byte(s.masterKey), userSecret)
 
 	if v, ok := updates["body_text"]; ok {
 		text := v.(string)
 		// Store plaintext for FTS
 		updates["plaintext_body"] = text
 
-		encrypted, err := auth.Encrypt([]byte(text), key)
+		encrypted, err := auth.Encrypt([]byte(text), userKey)
 		if err != nil {
 			return err
 		}
-		updates["body_text"] = encrypted
+		updates["body_text_enc"] = encrypted
+		delete(updates, "body_text")
 	}
 
-	if v, ok := updates["body_binary"]; ok {
-		// Assuming body_binary is passed as []byte or string?
-		// JSON decode makes it string (base64) or []byte depending on unmarshal?
-		// Map[string]interface{} from JSON unmarshal usually makes string for generic interface{} if it's text,
-		// but here we are in service.
-		// Let's assume input 'updates' comes from Handler decoding map[string]interface{}.
-		// NoteHandler: json.NewDecoder(r.Body).Decode(&updates).
-		// So numbers are float64, strings are strings.
-		// If body_binary is sent, it's likely base64 string from client?
-		// Client sends { title, body_text, keywords }. Client does NOT send body_binary in Patch usually.
-		// But if it did:
-		if bin, ok := v.(string); ok { // if sent as base64 string
-			// We should probably decode it?
-			// But wait, Handler just passes it.
-			// Let's assume for MVP we focus on body_text.
-			// If we want to support binary update, we need to handle it.
-			// Currently app.js doesn't update binary.
+	// If we are updating title or keywords but NOT body_text, we must provide the existing plaintext body
+	// to the adapter so it can update the contentless FTS index correctly (delete old, insert new).
+	// Contentless FTS requires all columns for the insert.
+	// We check if body_text is missing but title/keywords are present.
+	_, hasBody := updates["body_text_enc"] // Check if we already encrypted it
+	_, hasTitle := updates["title"]
+	_, hasKeywords := updates["keywords"]
 
-			// Encrypt string directly?
-			encrypted, err := auth.Encrypt([]byte(bin), key)
-			if err != nil {
-				return err
-			}
-			updates["body_binary"] = []byte(encrypted) // Save as []byte or string? SQLite adapter handles it.
-			// Wait, sqlite adapter expects DB driver compatible.
+	if (hasTitle || hasKeywords) && !hasBody {
+		// Need to fetch current note to get body
+		currentNote, err := s.Get(userID, noteID) // Get decrypts body
+		if err != nil {
+			return err
+		}
+		if currentNote != nil && !currentNote.IsBinary {
+			updates["plaintext_body"] = currentNote.BodyText
+		} else {
+			updates["plaintext_body"] = ""
 		}
 	}
 
 	return s.repo.Update(userID, noteID, updates)
+}
+
+// BulkDelete removes multiple notes.
+func (s *NoteService) BulkDelete(userID string, noteIDs []string) error {
+	return s.repo.BulkDelete(userID, noteIDs)
 }
 
 // Delete removes a note from the repository.

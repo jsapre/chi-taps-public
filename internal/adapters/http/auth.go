@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"tnchi.com/goweb/internal/core/domain"
 	"tnchi.com/goweb/internal/core/ports"
 )
 
@@ -19,8 +20,13 @@ type LoginRequest struct {
 }
 
 type RegisterRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Email     string `json:"email"`
+	Mobile    string `json:"mobile"`
+	DOB       string `json:"dob"`
 }
 
 type Verify2FARequest struct {
@@ -85,7 +91,14 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.Service.Register(req.Username, req.Password)
+	user, err := h.Service.Register(&domain.User{
+		Username:  req.Username,
+		FirstName: req.FirstName,
+		LastName:  req.LastName,
+		Email:     req.Email,
+		Mobile:    req.Mobile,
+		DOB:       req.DOB,
+	}, req.Password)
 	if err != nil {
 		http.Error(w, "Registration Failed: "+err.Error(), http.StatusBadRequest)
 		return
