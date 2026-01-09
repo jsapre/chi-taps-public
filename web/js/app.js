@@ -240,7 +240,6 @@ function selectFolder(id) {
         li.classList.toggle('active', li.dataset.id === id);
     });
 
-    // loadNotes(id); // Calling selectFolder implies loading.
     const folder = allFolders.find(f => f.id === id);
     updateContextTitle(folder ? folder.name : 'Notes');
     loadNotes(id);
@@ -310,16 +309,19 @@ function renderNotes(notes) {
     notes.forEach(n => {
         const li = document.createElement('li');
         li.dataset.id = n.id;
+        li.classList.add('note-li');
         if (n.id === currentNoteID) li.classList.add('active');
 
         const icon = n.is_binary ? '📎 ' : '';
+        const fullTitle = n.title || 'Untitled';
+        const displayTitle = fullTitle.length > 40 ? fullTitle.substring(0, 40) + '...' : fullTitle;
+        const date = new Date(n.created_at).toLocaleDateString([], { month: '2-digit', day: '2-digit', year: 'numeric' });
+
         li.innerHTML = `
             <div class="note-item-content">
                 <input type="checkbox" class="note-checkbox" data-id="${n.id}">
-                <div style="flex:1">
-                    <span class="title">${icon}${n.title || 'Untitled'}</span>
-                    <span style="font-size: 0.7rem; color: #aaa;">${new Date(n.created_at).toLocaleDateString()}</span>
-                </div>
+                <span class="title" title="${fullTitle}">${icon}${displayTitle}</span>
+                <span class="date">${date}</span>
             </div>
         `;
 
@@ -576,21 +578,33 @@ async function deleteSelectedNotes() {
     if (!confirm(`Delete ${selectedNoteIDs.size} selected notes?`)) return;
 
     try {
-        for (const id of selectedNoteIDs) {
-            const res = await fetch(`${API_BASE}/notes/${id}`, {
-                method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (!res.ok) console.error(`Failed to delete note ${id}`);
-        }
+        const res = await fetch(`${API_BASE}/notes/bulk-delete`, {
+            method: 'POST',
+            body: JSON.stringify({
+                note_ids: Array.from(selectedNoteIDs)
+            }),
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            }
+        });
+
+        if (!res.ok) throw new Error('Failed to delete notes');
+
         selectedNoteIDs.clear();
         updateBulkButtonsVisibility();
+
+        // Reload current view
         if (currentFolderID) {
             loadNotes(currentFolderID);
-        } else if (app.searchBox && !app.searchBox.classList.contains('hidden')) {
-            app.btnSearch.click();
         } else {
-            loadFolders();
+            // Check if search results are displayed
+            const searchInput = document.getElementById('search-input');
+            if (searchInput && searchInput.value) {
+                document.getElementById('btn-search').click();
+            } else {
+                loadFolders();
+            }
         }
         currentNoteID = null;
         renderEditorState();
@@ -674,6 +688,8 @@ document.getElementById('btn-search').onclick = () => {
     const end = document.getElementById('search-end').value;
 
     updateContextTitle('Search Results');
+    currentNoteID = null;
+    renderEditorState();
     loadNotes(null, { q, keyword, start_date: start, end_date: end });
     // Clear folder selection visual when searching globally
     currentFolderID = null;
@@ -685,6 +701,8 @@ document.getElementById('btn-clear-search').onclick = () => {
     document.getElementById('search-keyword').value = '';
     document.getElementById('search-start').value = '';
     document.getElementById('search-end').value = '';
+    currentNoteID = null;
+    renderEditorState();
     if (localStorage.getItem('token')) loadFolders(); // Reload folders/notes
 };
 

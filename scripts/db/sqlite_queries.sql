@@ -20,3 +20,12 @@ SELECT 'shard4' as shard, u.username, f.name , n.title, n.is_binary, length(n.bo
 from shard4.users u left join shard4.folders f on u.id = f.user_id left join shard4.notes n on f.id   = n.folder_id 
 order by shard, u.username, f.name, n.title
 ;  
+
+-- Query to count users in each shard
+SELECT 'shard1' as shard, count(*) as user_count from shard1.users
+union all
+SELECT 'shard2' as shard, count(*) as user_count from shard2.users
+union all
+SELECT 'shard3' as shard, count(*) as user_count from shard3.users
+union all
+SELECT 'shard4' as shard, count(*) as user_count from shard4.users;
