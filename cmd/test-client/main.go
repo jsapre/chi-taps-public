@@ -17,6 +17,12 @@ const (
 	baseURL = "http://localhost:8080"
 )
 
+var _bodyText string
+
+func init() {
+	_bodyText = genBodyText()
+}
+
 type User struct {
 	Username string
 	Token    string
@@ -26,9 +32,9 @@ type User struct {
 }
 
 func main() {
-	numUsers := 20
-	duration := 10 * time.Second
-	rate := vegeta.Rate{Freq: 50, Per: time.Second}
+	numUsers := 200
+	duration := 100 * time.Second
+	rate := vegeta.Rate{Freq: 1000, Per: time.Second}
 
 	fmt.Printf("Starting load test with %d users at %d req/s for %v\n", numUsers, rate.Freq, duration)
 
@@ -44,7 +50,7 @@ func main() {
 		user := users[rand.Intn(len(users))]
 
 		// Randomly pick an operation
-		ops := []string{"create_note", "search", "update_note", "get_folders"}
+		ops := []string{"create_note", "search", "update_random_note", "get_folders", "get_notes", "get_random_note"}
 		op := ops[rand.Intn(len(ops))]
 
 		tgt.Method = "GET"
@@ -60,24 +66,26 @@ func main() {
 			tgt.URL = baseURL + "/notes"
 			body, _ := json.Marshal(map[string]string{
 				"title":     fmt.Sprintf("Load Test Note %d", rand.Intn(1000)),
-				"body_text": "This is a note created during load testing.",
+				"body_text": _bodyText,
 				"folder_id": user.FolderID,
 			})
 			tgt.Body = body
 			tgt.Header.Set("Content-Type", "application/json")
-		case "update_note":
-			if len(user.NoteIDs) > 0 {
-				noteID := user.NoteIDs[rand.Intn(len(user.NoteIDs))]
-				tgt.Method = "PATCH"
-				tgt.URL = baseURL + "/notes/" + noteID
-				body, _ := json.Marshal(map[string]string{
-					"title": fmt.Sprintf("Updated Title %d", rand.Intn(1000)),
-				})
-				tgt.Body = body
-				tgt.Header.Set("Content-Type", "application/json")
-			} else {
-				tgt.URL = baseURL + "/notes" // Fallback to list
-			}
+		case "update_random_note":
+			noteID := user.NoteIDs[rand.Intn(len(user.NoteIDs))]
+			tgt.Method = "PATCH"
+			tgt.URL = baseURL + "/notes/" + noteID
+			body, _ := json.Marshal(map[string]string{
+				"title":     fmt.Sprintf("Updated Title %d", rand.Intn(1000)),
+				"body_text": genBodyText(),
+			})
+			tgt.Body = body
+			tgt.Header.Set("Content-Type", "application/json")
+		case "get_notes":
+			tgt.URL = baseURL + "/notes" // Fallback to list
+		case "get_random_note":
+			noteID := user.NoteIDs[rand.Intn(len(user.NoteIDs))]
+			tgt.URL = baseURL + "/notes/" + noteID
 		}
 
 		return nil
@@ -93,6 +101,26 @@ func main() {
 	fmt.Printf("99th percentile: %s\n", metrics.Latencies.P99)
 	fmt.Printf("Success ratio:   %.2f%%\n", metrics.Success*100)
 	fmt.Printf("Requests:        %d\n", metrics.Requests)
+}
+
+func genBodyText() string {
+	// Generate random text
+	const charset = `
+eeeeeeeeeeee ttttttttt aaaaaaaa ooooooo iiiiiii nnnnnn ssssss hhhhhh rrrrrr dddd llll
+ccc uuu mmm www fff gg yy pp bb vv kk j x q z
+eeeeeeeeeeee ttttttttt aaaaaaaa ooooooo iiiiiii nnnnnn ssssss hhhhhh rrrrrr dddd llll
+the the the and and and to to to of of of in in in that that is is it it for for on on
+with with as as was was be be by by are are this this from from at at or or have have
+etaoin shrdlu etaoin shrdlu
+the quick brown fox jumps over the lazy dog
+`
+	const length = 40000
+	var result bytes.Buffer
+	result.WriteString("This is a note created during load testing.\n")
+	for range length {
+		result.WriteByte(charset[rand.Intn(len(charset))])
+	}
+	return result.String()
 }
 
 func prepareUsers(n int) []*User {
@@ -159,7 +187,7 @@ func prepareUsers(n int) []*User {
 			noteReq.Header.Set("Authorization", "Bearer "+loginData.Token)
 			noteReq.Header.Set("Content-Type", "application/json")
 			resp, err = http.DefaultClient.Do(noteReq)
-			if err == nil && resp.StatusCode == http.StatusOK {
+			if err == nil && resp.StatusCode >= http.StatusOK {
 				var noteData struct {
 					ID string `json:"id"`
 				}
