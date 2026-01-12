@@ -14,13 +14,14 @@ import (
 )
 
 const (
-	baseURL = "http://localhost:8080"
+	_baseURL    = "http://localhost:8080"
+	_bodyLength = 20000
 )
 
 var _bodyText string
 
 func init() {
-	_bodyText = genBodyText()
+	_bodyText = genBodyText(_bodyLength)
 }
 
 type User struct {
@@ -34,7 +35,7 @@ type User struct {
 func main() {
 	numUsers := 200
 	duration := 100 * time.Second
-	rate := vegeta.Rate{Freq: 1000, Per: time.Second}
+	rate := vegeta.Rate{Freq: 750, Per: time.Second}
 
 	fmt.Printf("Starting load test with %d users at %d req/s for %v\n", numUsers, rate.Freq, duration)
 
@@ -50,7 +51,7 @@ func main() {
 		user := users[rand.Intn(len(users))]
 
 		// Randomly pick an operation
-		ops := []string{"create_note", "search", "update_random_note", "get_folders", "get_notes", "get_random_note"}
+		ops := []string{"update_random_note", "create_note", "search", "update_random_note", "get_folders", "get_notes", "get_random_note", "update_random_note"}
 		op := ops[rand.Intn(len(ops))]
 
 		tgt.Method = "GET"
@@ -58,15 +59,15 @@ func main() {
 
 		switch op {
 		case "get_folders":
-			tgt.URL = baseURL + "/folders"
+			tgt.URL = _baseURL + "/folders"
 		case "search":
-			tgt.URL = baseURL + "/notes?q=test"
+			tgt.URL = _baseURL + "/notes?q=test"
 		case "create_note":
 			tgt.Method = "POST"
-			tgt.URL = baseURL + "/notes"
+			tgt.URL = _baseURL + "/notes"
 			body, _ := json.Marshal(map[string]string{
 				"title":     fmt.Sprintf("Load Test Note %d", rand.Intn(1000)),
-				"body_text": _bodyText,
+				"body_text": genBodyText(_bodyLength),
 				"folder_id": user.FolderID,
 			})
 			tgt.Body = body
@@ -74,18 +75,18 @@ func main() {
 		case "update_random_note":
 			noteID := user.NoteIDs[rand.Intn(len(user.NoteIDs))]
 			tgt.Method = "PATCH"
-			tgt.URL = baseURL + "/notes/" + noteID
+			tgt.URL = _baseURL + "/notes/" + noteID
 			body, _ := json.Marshal(map[string]string{
 				"title":     fmt.Sprintf("Updated Title %d", rand.Intn(1000)),
-				"body_text": genBodyText(),
+				"body_text": genBodyText(_bodyLength),
 			})
 			tgt.Body = body
 			tgt.Header.Set("Content-Type", "application/json")
 		case "get_notes":
-			tgt.URL = baseURL + "/notes" // Fallback to list
+			tgt.URL = _baseURL + "/notes" // Fallback to list
 		case "get_random_note":
 			noteID := user.NoteIDs[rand.Intn(len(user.NoteIDs))]
-			tgt.URL = baseURL + "/notes/" + noteID
+			tgt.URL = _baseURL + "/notes/" + noteID
 		}
 
 		return nil
@@ -103,18 +104,12 @@ func main() {
 	fmt.Printf("Requests:        %d\n", metrics.Requests)
 }
 
-func genBodyText() string {
+func genBodyText(length int) string {
 	// Generate random text
 	const charset = `
 eeeeeeeeeeee ttttttttt aaaaaaaa ooooooo iiiiiii nnnnnn ssssss hhhhhh rrrrrr dddd llll
 ccc uuu mmm www fff gg yy pp bb vv kk j x q z
-eeeeeeeeeeee ttttttttt aaaaaaaa ooooooo iiiiiii nnnnnn ssssss hhhhhh rrrrrr dddd llll
-the the the and and and to to to of of of in in in that that is is it it for for on on
-with with as as was was be be by by are are this this from from at at or or have have
-etaoin shrdlu etaoin shrdlu
-the quick brown fox jumps over the lazy dog
 `
-	const length = 40000
 	var result bytes.Buffer
 	result.WriteString("This is a note created during load testing.\n")
 	for range length {
@@ -141,7 +136,7 @@ func prepareUsers(n int) []*User {
 				"username": username,
 				"password": password,
 			})
-			resp, err := http.Post(baseURL+"/register", "application/json", bytes.NewBuffer(regBody))
+			resp, err := http.Post(_baseURL+"/register", "application/json", bytes.NewBuffer(regBody))
 			if err != nil || resp.StatusCode != http.StatusCreated {
 				return
 			}
@@ -152,7 +147,7 @@ func prepareUsers(n int) []*User {
 				"username": username,
 				"password": password,
 			})
-			resp, err = http.Post(baseURL+"/login", "application/json", bytes.NewBuffer(loginBody))
+			resp, err = http.Post(_baseURL+"/login", "application/json", bytes.NewBuffer(loginBody))
 			if err != nil || resp.StatusCode != http.StatusOK {
 				return
 			}
@@ -163,7 +158,7 @@ func prepareUsers(n int) []*User {
 			json.NewDecoder(resp.Body).Decode(&loginData)
 
 			// Create Folder
-			folderReq, _ := http.NewRequest("POST", baseURL+"/folders", bytes.NewBuffer([]byte(`{"name":"LoadTestFolder"}`)))
+			folderReq, _ := http.NewRequest("POST", _baseURL+"/folders", bytes.NewBuffer([]byte(`{"name":"LoadTestFolder"}`)))
 			folderReq.Header.Set("Authorization", "Bearer "+loginData.Token)
 			folderReq.Header.Set("Content-Type", "application/json")
 			resp, err = http.DefaultClient.Do(folderReq)
@@ -183,7 +178,7 @@ func prepareUsers(n int) []*User {
 			}
 
 			// Pre-create one note to have something to update
-			noteReq, _ := http.NewRequest("POST", baseURL+"/notes", bytes.NewBuffer([]byte(fmt.Sprintf(`{"title":"Initial Note","folder_id":"%s"}`, folderData.ID))))
+			noteReq, _ := http.NewRequest("POST", _baseURL+"/notes", bytes.NewBuffer([]byte(fmt.Sprintf(`{"title":"Initial Note","folder_id":"%s"}`, folderData.ID))))
 			noteReq.Header.Set("Authorization", "Bearer "+loginData.Token)
 			noteReq.Header.Set("Content-Type", "application/json")
 			resp, err = http.DefaultClient.Do(noteReq)
@@ -193,6 +188,8 @@ func prepareUsers(n int) []*User {
 				}
 				json.NewDecoder(resp.Body).Decode(&noteData)
 				user.NoteIDs = append(user.NoteIDs, noteData.ID)
+			} else {
+				fmt.Printf("Failed to create note for user %s\n", username)
 			}
 
 			mu.Lock()

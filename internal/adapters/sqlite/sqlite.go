@@ -89,7 +89,7 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 
 		shards = append(shards, &Shard{
 			ReadDB: db,
-			Worker: NewShardWorker(100),
+			Worker: NewShardWorker(200),
 		})
 	}
 
