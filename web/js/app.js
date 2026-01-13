@@ -4,6 +4,14 @@ let currentFolderID = null;
 let currentNoteID = null;
 let saveTimeout = null;
 let isDirty = false;
+const originalFetch = window.fetch;
+window.fetch = async (...args) => {
+    const response = await originalFetch(...args);
+    if (response.status === 429) {
+        alert('Too many requests. Please slow down and try again later.');
+    }
+    return response;
+};
 
 // DOM Elements
 const app = {

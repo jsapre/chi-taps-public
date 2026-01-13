@@ -7,6 +7,7 @@ import (
 
 	"tnchi.com/goweb/internal/core/domain"
 	"tnchi.com/goweb/internal/core/ports"
+	"tnchi.com/goweb/internal/middleware"
 )
 
 // AuthHandler handles HTTP requests for user authentication.
@@ -36,6 +37,9 @@ type Verify2FARequest struct {
 
 // Login handles the user login request and returns a JWT token or 2FA requirement.
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
+	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
+		meta.Op = "Login"
+	}
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid Request", http.StatusBadRequest)
@@ -65,6 +69,9 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 // Verify2FA handles the 2FA verification request.
 func (h *AuthHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
+	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
+		meta.Op = "Verify2FA"
+	}
 	var req Verify2FARequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid Request", http.StatusBadRequest)
@@ -85,6 +92,9 @@ func (h *AuthHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
 
 // Register handles the user registration request.
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
+		meta.Op = "Register"
+	}
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid Request", http.StatusBadRequest)

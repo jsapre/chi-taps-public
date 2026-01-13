@@ -35,7 +35,7 @@ type User struct {
 func main() {
 	numUsers := 200
 	duration := 100 * time.Second
-	rate := vegeta.Rate{Freq: 750, Per: time.Second}
+	rate := vegeta.Rate{Freq: 500, Per: time.Second}
 
 	fmt.Printf("Starting load test with %d users at %d req/s for %v\n", numUsers, rate.Freq, duration)
 

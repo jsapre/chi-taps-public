@@ -22,7 +22,12 @@ type NoteHandler struct {
 
 // CreateNote handles the request to create a new note.
 func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
+	ctx := r.Context()
+	userID := ctx.Value(middleware.UserIDKey).(string)
+	meta := middleware.GetLogMetadata(ctx)
+	if meta != nil {
+		meta.Op = "CreateNote"
+	}
 
 	var n domain.Note
 
@@ -35,6 +40,9 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 
 		n.Title = r.FormValue("title")
 		n.FolderID = r.FormValue("folder_id")
+		if meta != nil {
+			meta.FolderID = n.FolderID
+		}
 		n.IsBinary = r.FormValue("is_binary") == "true"
 
 		file, header, err := r.FormFile("file")
@@ -60,6 +68,9 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid Body", http.StatusBadRequest)
 			return
 		}
+		if meta != nil {
+			meta.FolderID = n.FolderID
+		}
 	}
 
 	n.UserID = userID
@@ -80,9 +91,17 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 
 // GetNotes handles the request to list or search for notes.
 func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
+	ctx := r.Context()
+	userID := ctx.Value(middleware.UserIDKey).(string)
+	meta := middleware.GetLogMetadata(ctx)
+	if meta != nil {
+		meta.Op = "GetNotes"
+	}
 
 	folderID := r.URL.Query().Get("folder_id")
+	if meta != nil {
+		meta.FolderID = folderID
+	}
 	if folderID != "" {
 		notes, err := h.Service.GetByFolder(userID, folderID)
 		if err != nil {
@@ -132,7 +151,12 @@ func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 
 // GetNote handles the request to retrieve a single note by ID.
 func (h *NoteHandler) GetNote(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
+	ctx := r.Context()
+	userID := ctx.Value(middleware.UserIDKey).(string)
+	meta := middleware.GetLogMetadata(ctx)
+	if meta != nil {
+		meta.Op = "GetNote"
+	}
 	path := r.URL.Path
 	parts := strings.Split(path, "/")
 	if len(parts) == 0 {
@@ -140,6 +164,9 @@ func (h *NoteHandler) GetNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noteID := parts[len(parts)-1]
+	if meta != nil {
+		meta.NoteID = noteID
+	}
 
 	n, err := h.Service.Get(userID, noteID)
 	if err != nil {
@@ -156,10 +183,18 @@ func (h *NoteHandler) GetNote(w http.ResponseWriter, r *http.Request) {
 
 // DeleteNote handles the request to delete a note by ID.
 func (h *NoteHandler) DeleteNote(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
+	ctx := r.Context()
+	userID := ctx.Value(middleware.UserIDKey).(string)
+	meta := middleware.GetLogMetadata(ctx)
+	if meta != nil {
+		meta.Op = "DeleteNote"
+	}
 	path := r.URL.Path
 	parts := strings.Split(path, "/")
 	noteID := parts[len(parts)-1]
+	if meta != nil {
+		meta.NoteID = noteID
+	}
 
 	if err := h.Service.Delete(userID, noteID); err != nil {
 		http.Error(w, "Delete Failed", http.StatusInternalServerError)
@@ -170,10 +205,18 @@ func (h *NoteHandler) DeleteNote(w http.ResponseWriter, r *http.Request) {
 
 // UpdateNote handles the request to update an existing note.
 func (h *NoteHandler) UpdateNote(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
+	ctx := r.Context()
+	userID := ctx.Value(middleware.UserIDKey).(string)
+	meta := middleware.GetLogMetadata(ctx)
+	if meta != nil {
+		meta.Op = "UpdateNote"
+	}
 	path := r.URL.Path
 	parts := strings.Split(path, "/")
 	noteID := parts[len(parts)-1]
+	if meta != nil {
+		meta.NoteID = noteID
+	}
 
 	var updates map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&updates); err != nil {
@@ -195,12 +238,20 @@ type MoveNotesRequest struct {
 
 // MoveNotes handles the request to move notes between folders.
 func (h *NoteHandler) MoveNotes(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
+	ctx := r.Context()
+	userID := ctx.Value(middleware.UserIDKey).(string)
+	meta := middleware.GetLogMetadata(ctx)
+	if meta != nil {
+		meta.Op = "MoveNotes"
+	}
 
 	var req MoveNotesRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid Request Body", http.StatusBadRequest)
 		return
+	}
+	if meta != nil {
+		meta.FolderID = req.DestFolderID
 	}
 
 	if err := h.Service.MoveNotes(userID, req.NoteIDs, req.DestFolderID); err != nil {
@@ -218,7 +269,12 @@ type BulkDeleteNotesRequest struct {
 
 // BulkDeleteNotes handles the request to delete multiple notes.
 func (h *NoteHandler) BulkDeleteNotes(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
+	ctx := r.Context()
+	userID := ctx.Value(middleware.UserIDKey).(string)
+	meta := middleware.GetLogMetadata(ctx)
+	if meta != nil {
+		meta.Op = "BulkDeleteNotes"
+	}
 
 	var req BulkDeleteNotesRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
