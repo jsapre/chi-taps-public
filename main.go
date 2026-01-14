@@ -121,10 +121,31 @@ func main() {
 		}
 	})
 
+	profileMux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			authHandler.GetProfile(w, r)
+		case http.MethodPatch:
+			authHandler.UpdateProfile(w, r)
+		default:
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
+	passwordMux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			authHandler.UpdatePassword(w, r)
+		} else {
+			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
 	mux.Handle("/notes", chain(notesMux))
 	mux.Handle("/notes/", chain(notesMux))
 	mux.Handle("/folders", chain(foldersMux))
 	mux.Handle("/folders/", chain(foldersMux))
+	mux.Handle("/profile", chain(profileMux))
+	mux.Handle("/password", chain(passwordMux))
 
 	// Serve Static Files
 	fs := http.FileServer(http.Dir("web"))

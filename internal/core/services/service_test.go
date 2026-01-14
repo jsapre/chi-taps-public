@@ -54,6 +54,13 @@ func (m *MockUserRepository) UpdateUser(user *domain.User) error {
 	return nil
 }
 
+func (m *MockUserRepository) UpdatePassword(userID, passwordHash string) error {
+	if a, ok := m.auth[userID]; ok {
+		a.PasswordHash = passwordHash
+	}
+	return nil
+}
+
 func TestAuthService_Register(t *testing.T) {
 	repo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
 	svc := NewAuthService(repo, "secret", "masterkey")

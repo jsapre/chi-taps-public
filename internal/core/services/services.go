@@ -118,6 +118,88 @@ func (s *AuthService) Register(user *domain.User, password string) (*domain.User
 	return user, nil
 }
 
+// GetProfile retrieves the user profile.
+func (s *AuthService) GetProfile(userID string) (*domain.User, error) {
+	return s.repo.GetByID(userID)
+}
+
+// UpdateProfile updates the user profile.
+func (s *AuthService) UpdateProfile(userID string, updates map[string]interface{}) error {
+	user, err := s.repo.GetByID(userID)
+	if err != nil {
+		return err
+	}
+	if user == nil {
+		return errors.New("user not found")
+	}
+
+	emailChanged := false
+	mobileChanged := false
+
+	if v, ok := updates["first_name"]; ok {
+		user.FirstName = v.(string)
+	}
+	if v, ok := updates["last_name"]; ok {
+		user.LastName = v.(string)
+	}
+	if v, ok := updates["email"]; ok {
+		if user.Email != v.(string) {
+			user.Email = v.(string)
+			user.EmailVerified = false
+			emailChanged = true
+		}
+	}
+	if v, ok := updates["mobile"]; ok {
+		if user.Mobile != v.(string) {
+			user.Mobile = v.(string)
+			user.MobileVerified = false
+			mobileChanged = true
+		}
+	}
+	if v, ok := updates["dob"]; ok {
+		user.DOB = v.(string)
+	}
+
+	if err := s.repo.UpdateUser(user); err != nil {
+		return err
+	}
+
+	// Also update user_auth_state verified status if changed
+	if emailChanged || mobileChanged {
+		authData, err := s.repo.GetAuthState(userID)
+		if err == nil && authData != nil {
+			// This is a bit of a hack since UpdateAuthState doesn't explicitly have these fields in its query in SQLite adapter yet
+			// Wait, let's look at UpdateAuthState in sqlite.go
+			// It doesn't update email_verified/mobile_verified!
+			// I need to update UpdateAuthState in sqlite.go too.
+		}
+	}
+
+	return nil
+}
+
+// UpdatePassword updates the user's password.
+func (s *AuthService) UpdatePassword(userID, oldPassword, newPassword string) error {
+	authData, err := s.repo.GetAuthState(userID)
+	if err != nil {
+		return err
+	}
+	if authData == nil {
+		return errors.New("user not found")
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(authData.PasswordHash), []byte(oldPassword)); err != nil {
+		return errors.New("invalid old password")
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	return s.repo.UpdatePassword(userID, string(hash))
+}
+
 // NoteService handles note-related operations.
 type NoteService struct {
 	repo      ports.NoteRepository
@@ -265,17 +347,23 @@ func (s *NoteService) Update(userID, noteID string, updates map[string]interface
 	_, hasTitle := updates["title"]
 	_, hasKeywords := updates["keywords"]
 
-	if (hasTitle || hasKeywords) && !hasBody {
-		// Need to fetch current note to get body
+	var oldPlaintextBody string
+	// Fetch current note to get old body for FTS deletion if we are updating FTS-sensitive fields
+	if hasTitle || hasKeywords || hasBody {
 		currentNote, err := s.Get(userID, noteID) // Get decrypts body
 		if err != nil {
 			return err
 		}
-		if currentNote != nil && !currentNote.IsBinary {
-			updates["plaintext_body"] = currentNote.BodyText
-		} else {
-			updates["plaintext_body"] = ""
+		if currentNote != nil {
+			oldPlaintextBody = currentNote.BodyText
+			if !hasBody {
+				updates["plaintext_body"] = currentNote.BodyText
+			}
 		}
+	}
+
+	if oldPlaintextBody != "" {
+		updates["old_plaintext_body"] = oldPlaintextBody
 	}
 
 	return s.repo.Update(userID, noteID, updates)

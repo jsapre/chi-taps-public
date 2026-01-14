@@ -5,7 +5,8 @@
     --white: #ffffff;
     --border: #e0e0e0;
     --text: #333;
-    --text-light: #69699b;
+    --text-light: #4c4c82;
+    /* Improved contrast from #69699b */
     --hover: #f0f0f0;
     --selected: #e8dff5;
 }
@@ -103,6 +104,21 @@ textarea {
     font-weight: bold;
 }
 
+.auth-box .human-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+    color: #555;
+    text-align: left;
+}
+
+.auth-box .human-check input {
+    width: auto;
+    margin: 0;
+}
+
 .auth-box .error {
     color: red;
     margin-top: 1rem;
@@ -111,21 +127,28 @@ textarea {
 
 .tabs {
     display: flex;
-    margin-bottom: 1rem;
-    border-bottom: 1px solid var(--border);
+    margin-bottom: 1.5rem;
+    background: #f0f0f0;
+    padding: 3px;
+    border-radius: 6px;
+    border-bottom: none;
 }
 
 .tabs button {
     flex: 1;
-    padding: 0.5rem;
-    border-bottom: 2px solid transparent;
-    color: var(--text-light);
+    padding: 0.6rem;
+    border-radius: 4px;
+    color: #555;
+    font-weight: 600;
+    border-bottom: none;
+    transition: all 0.2s;
 }
 
 .tabs button.active {
-    border-bottom-color: var(--primary);
+    background: white;
     color: var(--primary);
-    font-weight: bold;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+    border-bottom: none;
 }
 
 .layout {

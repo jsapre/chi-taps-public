@@ -33,6 +33,8 @@ type UserAuthState struct {
 	EmailOTPExpiry   time.Time `json:"-"`
 	MobileOTPExpiry  time.Time `json:"-"`
 	TwoFAOTPExpiry   time.Time `json:"-"`
+	EmailVerified    bool      `json:"-"`
+	MobileVerified   bool      `json:"-"`
 	UpdatedAt        time.Time `json:"-"`
 }
 

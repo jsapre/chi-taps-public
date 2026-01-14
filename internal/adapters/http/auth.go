@@ -30,6 +30,19 @@ type RegisterRequest struct {
 	DOB       string `json:"dob"`
 }
 
+type UpdateProfileRequest struct {
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Email     string `json:"email"`
+	Mobile    string `json:"mobile"`
+	DOB       string `json:"dob"`
+}
+
+type UpdatePasswordRequest struct {
+	OldPassword string `json:"old_password"`
+	NewPassword string `json:"new_password"`
+}
+
 type Verify2FARequest struct {
 	UserID string `json:"user_id"`
 	OTP    string `json:"otp"`
@@ -116,4 +129,85 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(map[string]string{"id": user.ID, "status": "created"})
+}
+
+// GetProfile handles the request to get the user's profile.
+func (h *AuthHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(string)
+	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
+		meta.Op = "GetProfile"
+		meta.UserID = userID
+	}
+
+	user, err := h.Service.GetProfile(userID)
+	if err != nil {
+		http.Error(w, "Failed to get profile", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(user)
+}
+
+// UpdateProfile handles the request to update the user's profile.
+func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(string)
+	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
+		meta.Op = "UpdateProfile"
+		meta.UserID = userID
+	}
+
+	var req UpdateProfileRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		return
+	}
+
+	updates := make(map[string]interface{})
+	if req.FirstName != "" {
+		updates["first_name"] = req.FirstName
+	}
+	if req.LastName != "" {
+		updates["last_name"] = req.LastName
+	}
+	if req.Email != "" {
+		updates["email"] = req.Email
+	}
+	if req.Mobile != "" {
+		updates["mobile"] = req.Mobile
+	}
+	if req.DOB != "" {
+		updates["dob"] = req.DOB
+	}
+
+	if err := h.Service.UpdateProfile(userID, updates); err != nil {
+		http.Error(w, "Failed to update profile: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"status": "updated"})
+}
+
+// UpdatePassword handles the request to update the user's password.
+func (h *AuthHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(middleware.UserIDKey).(string)
+	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
+		meta.Op = "UpdatePassword"
+		meta.UserID = userID
+	}
+
+	var req UpdatePasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.Service.UpdatePassword(userID, req.OldPassword, req.NewPassword); err != nil {
+		http.Error(w, "Failed to update password: "+err.Error(), http.StatusUnauthorized)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"status": "password updated"})
 }

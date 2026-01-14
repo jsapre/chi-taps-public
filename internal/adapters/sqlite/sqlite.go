@@ -135,6 +135,8 @@ func (a *Adapter) initSchema() error {
 		email_otp_expiry DATETIME,
 		mobile_otp_expiry DATETIME,
 		two_fa_otp_expiry DATETIME,
+		email_verified BOOLEAN DEFAULT 0,
+		mobile_verified BOOLEAN DEFAULT 0,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
@@ -180,6 +182,8 @@ func (a *Adapter) initSchema() error {
 	migrationUserMobileVerified := `ALTER TABLE users ADD COLUMN mobile_verified BOOLEAN DEFAULT 0`
 	migrationUserTwoFAEnabled := `ALTER TABLE users ADD COLUMN two_fa_enabled BOOLEAN DEFAULT 0`
 	migrationUserAuthStateUpdatedAt := `ALTER TABLE user_auth_state ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
+	migrationUserAuthStateEmailVerified := `ALTER TABLE user_auth_state ADD COLUMN email_verified BOOLEAN DEFAULT 0`
+	migrationUserAuthStateMobileVerified := `ALTER TABLE user_auth_state ADD COLUMN mobile_verified BOOLEAN DEFAULT 0`
 	migrationRenameBodyText := `ALTER TABLE notes RENAME COLUMN body_text TO body_text_enc`
 	migrationRenameBodyBinary := `ALTER TABLE notes RENAME COLUMN body_binary TO body_binary_enc`
 
@@ -217,6 +221,8 @@ func (a *Adapter) initSchema() error {
 
 		_, _ = shard.ReadDB.Exec(migrationUserTwoFAEnabled)
 		_, _ = shard.ReadDB.Exec(migrationUserAuthStateUpdatedAt)
+		_, _ = shard.ReadDB.Exec(migrationUserAuthStateEmailVerified)
+		_, _ = shard.ReadDB.Exec(migrationUserAuthStateMobileVerified)
 		// Rename columns for encryption refactor
 		_, _ = shard.ReadDB.Exec(migrationRenameBodyText)
 		_, _ = shard.ReadDB.Exec(migrationRenameBodyBinary)
@@ -337,11 +343,11 @@ func (a *Adapter) GetAuthState(userID string) (*domain.UserAuthState, error) {
 	var emailExpiry, mobileExpiry, twoFAExpiry sql.NullString
 
 	query := `SELECT user_id, password_hash, COALESCE(encryption_secret, ''), COALESCE(email_otp, ''), COALESCE(mobile_otp, ''), COALESCE(two_fa_otp, ''), 
-			  email_otp_expiry, mobile_otp_expiry, two_fa_otp_expiry 
+			  email_otp_expiry, mobile_otp_expiry, two_fa_otp_expiry, email_verified, mobile_verified 
 			  FROM user_auth_state WHERE user_id = ?`
 	row := shard.ReadDB.QueryRow(query, userID)
 	err := row.Scan(&auth.UserID, &auth.PasswordHash, &auth.EncryptionSecret, &auth.EmailOTP, &auth.MobileOTP, &auth.TwoFAOTP,
-		&emailExpiry, &mobileExpiry, &twoFAExpiry)
+		&emailExpiry, &mobileExpiry, &twoFAExpiry, &auth.EmailVerified, &auth.MobileVerified)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -373,9 +379,9 @@ func (a *Adapter) UpdateAuthState(auth *domain.UserAuthState) error {
 	shard := a.GetShard(auth.UserID)
 	return shard.Worker.ExecSync(func() error {
 		query := `UPDATE user_auth_state SET password_hash = ?, encryption_secret = ?, email_otp = ?, mobile_otp = ?, two_fa_otp = ?, 
-				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
+				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ?, email_verified = ?, mobile_verified = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
 		_, err := shard.ReadDB.Exec(query, auth.PasswordHash, auth.EncryptionSecret, auth.EmailOTP, auth.MobileOTP, auth.TwoFAOTP,
-			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.UserID)
+			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.EmailVerified, auth.MobileVerified, auth.UserID)
 		return err
 	})
 }
@@ -386,6 +392,16 @@ func (a *Adapter) UpdateUser(user *domain.User) error {
 	return shard.Worker.ExecSync(func() error {
 		query := `UPDATE users SET first_name = ?, last_name = ?, email = ?, mobile = ?, dob = ?, email_verified = ?, mobile_verified = ?, two_fa_enabled = ? WHERE id = ?`
 		_, err := shard.ReadDB.Exec(query, user.FirstName, user.LastName, user.Email, user.Mobile, user.DOB, user.EmailVerified, user.MobileVerified, user.TwoFAEnabled, user.ID)
+		return err
+	})
+}
+
+// UpdatePassword updates the password hash for a user.
+func (a *Adapter) UpdatePassword(userID, passwordHash string) error {
+	shard := a.GetShard(userID)
+	return shard.Worker.ExecSync(func() error {
+		query := `UPDATE user_auth_state SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
+		_, err := shard.ReadDB.Exec(query, passwordHash, userID)
 		return err
 	})
 }
@@ -644,7 +660,15 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 		}
 		defer tx.Rollback()
 
-		// 1. Update notes table
+		// 1. Fetch current state for FTS fields (BEFORE update) to do 'delete' correctly
+		var rowID int64
+		var oldTitle, oldKeywords string
+		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, '') FROM notes WHERE id = ? AND user_id = ?", noteID, userID).Scan(&rowID, &oldTitle, &oldKeywords)
+		if err != nil {
+			return err
+		}
+
+		// 2. Update notes table
 		query := "UPDATE notes SET "
 		args := []interface{}{}
 		hasUpdates := false
@@ -678,18 +702,18 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 			}
 		}
 
-		// 2. Update FTS table (Contentless update: delete old, insert new)
-		// We need rowid to perform the delete/insert correctly mapped.
-		// Fetch current state for FTS fields to do 'delete'
-		var rowID int64
-		var oldTitle, oldKeywords string // we don't have old plaintext body
-		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, '') FROM notes WHERE id = ? AND user_id = ?", noteID, userID).Scan(&rowID, &oldTitle, &oldKeywords)
-		if err != nil {
-			return err
+		// 3. Update FTS table (Contentless update: delete old, insert new)
+		oldBody := ""
+		if v, ok := updates["old_plaintext_body"]; ok {
+			oldBody = v.(string)
 		}
 
-		// Perform FTS 'delete' (best effort without body)
-		_, _ = tx.Exec("INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', ?, ?, '', ?)", rowID, oldTitle, oldKeywords)
+		slog.Info("FTS Update: Deleting old record", "rowid", rowID, "title", oldTitle, "keywords", oldKeywords)
+		if _, err := tx.Exec("INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', ?, ?, ?, ?)", rowID, oldTitle, oldBody, oldKeywords); err != nil {
+			slog.Error("FTS Delete failed", "error", err, "rowid", rowID)
+			// We don't return error here to let the main update proceed,
+			// but this is likely why it grows if values don't match.
+		}
 
 		// Determine new values
 		newTitle := oldTitle
@@ -700,30 +724,17 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 		if v, ok := updates["keywords"]; ok {
 			newKeywords = v.(string)
 		}
-		newBody := ""
+		newBody := oldBody // Default to old body if not updated
 		if v, ok := updates["plaintext_body"]; ok {
 			newBody = v.(string)
 		}
-		// NOTE: behavior change:: if we don't update body, we are indexing empty body again?
-		// If we don't pass plaintext_body in update, we lose it from index because we can't retrieve the old one to re-insert it!
-		// This is a significant issue with encrypted content + contentless FTS unless we decrypt and re-index every time.
-		// Or we only update FTS if body changed?
-		// If we only update Title, we delete (Title, OldBody?? no we don't have it) -> Insert (NewTitle, NewBody?? we don't have it).
-		//
-		// Limitation: Partial updates of just Title will CAUSE BODY SEARCH TO FAIL for that note until body is updated again.
-		// Solution: Service must provide PlaintextBody always on update if it wants to keep index alive?
-		// Or we fetch and decrypt in Service and pass it down.
-		//
-		// For this Refactor: modifying UpdateNote in Service to always fetch/decrypt/pass plaintext_body if not present?
-		// Or we check if plaintext_body is in updates.
-		// The Service `Update` currently handles `body_text` updates.
-		// If the user only changes title, `body_text` is not in updates.
-		// We should probably fetch the existing body in Service if not present, decrypt it, and pass it as `plaintext_body` to Adapter so it can re-index.
-		//
-		// I will rely on the Service layer to implement this logic or accept the limitation for now.
-		// BUT to correctly implement the Adapter `Update` for contentless FTS:
-		// We insert the NEW values.
-		_, _ = tx.Exec("INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES(?, ?, ?, ?)", rowID, newTitle, newBody, newKeywords)
+		// NOTE: behavior change: we now re-index with either old or new body.
+		// Contentless FTS works because we provided the old body to delete and new body to insert.
+		slog.Info("FTS Update: Inserting new record", "rowid", rowID, "title", newTitle, "keywords", newKeywords)
+		if _, err := tx.Exec("INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES(?, ?, ?, ?)", rowID, newTitle, newBody, newKeywords); err != nil {
+			slog.Error("FTS Insert failed", "error", err, "rowid", rowID)
+			return err
+		}
 
 		return tx.Commit()
 	})

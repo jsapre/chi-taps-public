@@ -12,6 +12,7 @@ type UserRepository interface {
 	GetAuthState(userID string) (*domain.UserAuthState, error)
 	UpdateAuthState(auth *domain.UserAuthState) error
 	UpdateUser(user *domain.User) error
+	UpdatePassword(userID, passwordHash string) error
 }
 
 type FolderRepository interface {
@@ -38,6 +39,9 @@ type AuthService interface {
 	Login(username, password string) (string, bool, error) // Returns token OR userID, needs2FA, error
 	Register(user *domain.User, password string) (*domain.User, error)
 	Verify2FA(userID, otp string) (string, error)
+	GetProfile(userID string) (*domain.User, error)
+	UpdateProfile(userID string, updates map[string]interface{}) error
+	UpdatePassword(userID, oldPassword, newPassword string) error
 }
 
 type NoteService interface {

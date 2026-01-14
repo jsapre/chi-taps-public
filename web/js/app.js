@@ -43,6 +43,10 @@ const app = {
     notesContextTitle: document.getElementById('notes-context-title'),
     btnSaveNote: document.getElementById('btn-save-note'),
     btnDeleteSelected: document.getElementById('btn-delete-selected'),
+    profileModal: document.getElementById('profile-modal'),
+    btnProfile: document.getElementById('btn-profile'),
+    btnSaveProfile: document.getElementById('btn-save-profile'),
+    btnCloseProfile: document.getElementById('btn-close-profile'),
 };
 
 let selectedNoteIDs = new Set();
@@ -76,6 +80,9 @@ function checkAuth() {
 
 async function login(username, password) {
     try {
+        const isHuman = document.getElementById('login-human').checked;
+        if (!isHuman) throw new Error('Please confirm you are a human');
+
         const otpInput = document.getElementById('login-otp');
         const otp = otpInput.value;
 
@@ -121,6 +128,9 @@ async function login(username, password) {
 }
 
 async function register(username, password) {
+    const isHuman = document.getElementById('reg-human').checked;
+    if (!isHuman) throw new Error('Please confirm you are a human');
+
     const firstName = document.getElementById('reg-firstname').value;
     const lastName = document.getElementById('reg-lastname').value;
     const email = document.getElementById('reg-email').value;
@@ -728,6 +738,100 @@ app.btnToggleSearch.onclick = () => {
 app.btnMoveSelected.onclick = openMoveModal;
 app.btnCancelMove.onclick = () => app.moveModal.classList.add('hidden');
 app.btnConfirmMove.onclick = moveSelectedNotes;
+
+// Profile management
+async function openProfileModal() {
+    app.profileModal.classList.remove('hidden');
+    document.getElementById('profile-msg').innerText = '';
+    await loadProfile();
+}
+
+async function loadProfile() {
+    try {
+        const res = await fetch(`${API_BASE}/profile`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!res.ok) throw new Error('Failed to load profile');
+        const user = await res.json();
+        document.getElementById('prof-firstname').value = user.first_name || '';
+        document.getElementById('prof-lastname').value = user.last_name || '';
+        document.getElementById('prof-email').value = user.email || '';
+        document.getElementById('prof-mobile').value = user.mobile || '';
+        document.getElementById('prof-dob').value = user.dob || '';
+
+        const emailStat = document.getElementById('email-verified-status');
+        emailStat.innerText = user.email_verified ? 'Verified ✓' : 'Unverified ✗';
+        emailStat.style.color = user.email_verified ? 'green' : 'red';
+
+        const mobileStat = document.getElementById('mobile-verified-status');
+        mobileStat.innerText = user.mobile_verified ? 'Verified ✓' : 'Unverified ✗';
+        mobileStat.style.color = user.mobile_verified ? 'green' : 'red';
+
+    } catch (e) {
+        alert(e.message);
+    }
+}
+
+async function saveProfile() {
+    const msg = document.getElementById('profile-msg');
+    msg.innerText = 'Saving...';
+    msg.style.color = 'blue';
+
+    const updates = {
+        first_name: document.getElementById('prof-firstname').value,
+        last_name: document.getElementById('prof-lastname').value,
+        email: document.getElementById('prof-email').value,
+        mobile: document.getElementById('prof-mobile').value,
+        dob: document.getElementById('prof-dob').value
+    };
+
+    const oldPass = document.getElementById('prof-old-pass').value;
+    const newPass = document.getElementById('prof-new-pass').value;
+
+    try {
+        // Update basic info
+        const res = await fetch(`${API_BASE}/profile`, {
+            method: 'PATCH',
+            body: JSON.stringify(updates),
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            }
+        });
+        if (!res.ok) throw new Error('Failed to update profile');
+
+        // Update password if provided
+        if (oldPass && newPass) {
+            const passRes = await fetch(`${API_BASE}/password`, {
+                method: 'POST',
+                body: JSON.stringify({ old_password: oldPass, new_password: newPass }),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            if (!passRes.ok) {
+                const errData = await passRes.text();
+                throw new Error('Password update failed: ' + errData);
+            }
+            document.getElementById('prof-old-pass').value = '';
+            document.getElementById('prof-new-pass').value = '';
+        }
+
+        msg.innerText = 'Profile updated successfully!';
+        msg.style.color = 'green';
+        setTimeout(() => {
+            loadProfile(); // Refresh verified status
+        }, 1000);
+    } catch (e) {
+        msg.innerText = e.message;
+        msg.style.color = 'red';
+    }
+}
+
+app.btnProfile.onclick = openProfileModal;
+app.btnSaveProfile.onclick = saveProfile;
+app.btnCloseProfile.onclick = () => app.profileModal.classList.add('hidden');
 
 // Init
 checkAuth();
