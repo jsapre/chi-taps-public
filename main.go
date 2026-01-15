@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"time"
 
 	"github.com/natefinch/lumberjack/v3"
@@ -14,33 +16,102 @@ import (
 	"tnchi.com/goweb/internal/middleware"
 )
 
+type MultiHandler struct {
+	app    slog.Handler
+	err    slog.Handler
+	access slog.Handler
+}
+
+func (h *MultiHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= slog.LevelInfo
+}
+
+func (h *MultiHandler) Handle(ctx context.Context, r slog.Record) error {
+	isAccess := false
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "log_type" && a.Value.String() == "access" {
+			isAccess = true
+			return false
+		}
+		return true
+	})
+
+	if isAccess {
+		return h.access.Handle(ctx, r)
+	}
+	if r.Level >= slog.LevelError {
+		return h.err.Handle(ctx, r)
+	}
+	return h.app.Handle(ctx, r)
+}
+
+func (h *MultiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return &MultiHandler{
+		app:    h.app.WithAttrs(attrs),
+		err:    h.err.WithAttrs(attrs),
+		access: h.access.WithAttrs(attrs),
+	}
+}
+
+func (h *MultiHandler) WithGroup(name string) slog.Handler {
+	return &MultiHandler{
+		app:    h.app.WithGroup(name),
+		err:    h.err.WithGroup(name),
+		access: h.access.WithGroup(name),
+	}
+}
+
+func initLogger(cfg config.Config) {
+	// Ensure log directory exists
+	logDir := path.Dir(cfg.LogFile)
+	if err := os.MkdirAll(logDir, 0755); err != nil {
+		slog.Error("Failed to create logs directory", "error", err)
+		os.Exit(1)
+	}
+
+	createHandler := func(logFile string) slog.Handler {
+		lj, err := lumberjack.NewRoller(logFile, int64(cfg.LogMaxSize*1024*1024), &lumberjack.Options{
+			MaxBackups: cfg.LogMaxBackups,
+			MaxAge:     time.Duration(cfg.LogMaxAge) * 24 * time.Hour,
+			Compress:   cfg.LogCompress,
+		})
+		if err != nil {
+			slog.Error("Failed to initialize lumberjack", "file", logFile, "error", err)
+			os.Exit(1)
+		}
+		return slog.NewJSONHandler(lj, &slog.HandlerOptions{
+			Level: slog.LevelInfo,
+			ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+				if a.Key == slog.TimeKey {
+					return slog.String("ts", a.Value.Time().UTC().Format(time.RFC3339Nano))
+				}
+				return a
+			},
+		})
+	}
+
+	appHandler := createHandler(cfg.LogFile)
+	accessHandler := createHandler(cfg.LogAccessFile)
+	errorHandler := createHandler(cfg.LogErrorFile)
+
+	multiHandler := &MultiHandler{
+		app:    appHandler,
+		access: accessHandler,
+		err:    errorHandler,
+	}
+
+	logger := slog.New(multiHandler).With(
+		"app", "chi-notes",
+	)
+	slog.SetDefault(logger)
+}
+
 func main() {
 	// 1. Load Configuration
 	cfg := config.GetConfig()
 
 	// 1.1 Initialize Logger
-	logFile := cfg.LogFile
-	// Ensure log directory exists
-	if err := os.MkdirAll("logs", 0755); err != nil {
-		slog.Error("Failed to create logs directory", "error", err)
-		os.Exit(1)
-	}
-
-	lj, err := lumberjack.NewRoller(logFile, int64(cfg.LogMaxSize*1024*1024), &lumberjack.Options{
-		MaxBackups: cfg.LogMaxBackups,
-		MaxAge:     time.Duration(cfg.LogMaxAge) * 24 * time.Hour,
-		Compress:   cfg.LogCompress,
-	})
-	if err != nil {
-		slog.Error("Failed to initialize lumberjack", "error", err)
-		os.Exit(1)
-	}
-
-	handler := slog.NewJSONHandler(lj, &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	})
-	logger := slog.New(handler)
-	slog.SetDefault(logger)
+	initLogger(cfg)
 
 	// 2. Initialize Adapters (Driven)
 	repoAdapter, err := sqlite.NewAdapter(&cfg)

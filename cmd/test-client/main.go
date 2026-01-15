@@ -37,7 +37,7 @@ type User struct {
 func main() {
 	numUsers := 200
 	duration := 60 * time.Second
-	rate := vegeta.Rate{Freq: 300, Per: time.Second}
+	rate := vegeta.Rate{Freq: 400, Per: time.Second}
 
 	fmt.Printf("Starting load test with %d users at %d req/s for %v\n", numUsers, rate.Freq, duration)
 
@@ -54,8 +54,8 @@ func main() {
 		user := users[uIdx]
 
 		// Randomly pick an operation
-		ops := []string{"update_random_note", "create_note", "search", "update_random_note", "get_folders", "update_random_note",
-			"get_notes", "get_random_note", "update_random_note"}
+		ops := []string{"create_note", "search", "update_random_note", "get_folders", "update_random_note",
+			"get_notes", "get_random_note"}
 		op := ops[rand.Intn(len(ops))]
 
 		tgt.Method = "GET"

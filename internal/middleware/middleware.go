@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/time/rate"
 	"tnchi.com/goweb/internal/auth"
 	"tnchi.com/goweb/internal/core/domain"
@@ -43,6 +44,11 @@ func Logger(next http.Handler) http.Handler {
 		start := time.Now()
 		meta := &LogMetadata{}
 		ctx := context.WithValue(r.Context(), LogMetadataKey, meta)
+		reqID := r.Header.Get("X-Request-ID")
+		if reqID == "" {
+			reqID = uuid.New().String()
+		}
+		ctx = context.WithValue(ctx, "req_id", reqID)
 		r = r.WithContext(ctx)
 
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
@@ -71,19 +77,20 @@ func Logger(next http.Handler) http.Handler {
 
 		// log only the fields of meta that are not empty
 		var fields []any
+		fields = append(fields, "req_id", reqID)
 		fields = append(fields, "status", rec.status)
 		fields = appendOnlyIfNotEmpty(fields, "op", string(meta.Op))
-		fields = append(fields, "time_ms", time.Since(start).Milliseconds())
-		fields = appendOnlyIfNotEmpty(fields, "usrid", meta.UserID)
+		fields = append(fields, "duration_ms", time.Since(start).Milliseconds())
+		fields = appendOnlyIfNotEmpty(fields, "usr_id", meta.UserID)
 		fields = appendOnlyIfNotEmpty(fields, "method", r.Method)
 		fields = appendOnlyIfNotEmpty(fields, "path", r.URL.Path)
 		fields = appendOnlyIfNotEmpty(fields, "query", r.URL.Query().Get("q"))
 		fields = appendOnlyIfNotEmpty(fields, "keyword", r.URL.Query().Get("keyword"))
-		fields = appendOnlyIfNotEmpty(fields, "folderid", meta.FolderID)
-		fields = appendOnlyIfNotEmpty(fields, "noteid", meta.NoteID)
-		fields = appendOnlyIfNotEmpty(fields, "ip", r.RemoteAddr)
-		fields = appendOnlyIfNotEmpty(fields, "ua", r.UserAgent())
-
+		fields = appendOnlyIfNotEmpty(fields, "folder_id", meta.FolderID)
+		fields = appendOnlyIfNotEmpty(fields, "note_id", meta.NoteID)
+		fields = appendOnlyIfNotEmpty(fields, "client_ip", r.RemoteAddr)
+		fields = appendOnlyIfNotEmpty(fields, "user_agent", r.UserAgent())
+		fields = append(fields, "log_type", "access")
 		slog.Info("Request", fields...)
 	})
 }

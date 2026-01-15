@@ -286,7 +286,7 @@ func (a *Adapter) GetShard(key string) *Shard {
 	idx := h.Sum64() % uint64(len(a.shards))
 	shard := a.shards[idx]
 	UserShardCache[key] = shard
-	slog.Info("User Shard Selected", "user_id", key, "shard", idx+1)
+	slog.Debug("User Shard Selected", "user_id", key, "shard", idx+1)
 	return shard
 }
 
@@ -559,7 +559,7 @@ func (a *Adapter) CreateNote(note *domain.Note) error {
 			slog.Error("Failed to index note for FTS", "error", err, "note_id", note.ID, "row_id", rowID)
 			return err
 		}
-		slog.Info("Indexed note for FTS", "note_id", note.ID, "row_id", rowID, "title", note.Title)
+		slog.Debug("Indexed note for FTS", "note_id", note.ID, "row_id", rowID, "title", note.Title)
 
 		return tx.Commit()
 	})
@@ -731,7 +731,7 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 			oldBody = v.(string)
 		}
 
-		slog.Info("FTS Update: Deleting old record", "rowid", rowID, "title", oldTitle, "keywords", oldKeywords)
+		slog.Debug("FTS Update: Deleting old record", "rowid", rowID, "title", oldTitle, "keywords", oldKeywords)
 		if _, err := tx.Exec("INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', ?, ?, ?, ?)", rowID, oldTitle, oldBody, oldKeywords); err != nil {
 			slog.Error("FTS Delete failed", "error", err, "rowid", rowID)
 			// We don't return error here to let the main update proceed,
@@ -753,7 +753,7 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 		}
 		// NOTE: behavior change: we now re-index with either old or new body.
 		// Contentless FTS works because we provided the old body to delete and new body to insert.
-		slog.Info("FTS Update: Inserting new record", "rowid", rowID, "title", newTitle, "keywords", newKeywords)
+		slog.Debug("FTS Update: Inserting new record", "rowid", rowID, "title", newTitle, "keywords", newKeywords)
 		if _, err := tx.Exec("INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES(?, ?, ?, ?)", rowID, newTitle, newBody, newKeywords); err != nil {
 			slog.Error("FTS Insert failed", "error", err, "rowid", rowID)
 			return err
@@ -858,7 +858,7 @@ func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
 			args = append(args, *params.EndDate)
 		}
 
-		slog.Info("Executing FTS Search", "query", params.Query, "user_id", params.UserID)
+		slog.Debug("Executing FTS Search", "query", params.Query, "user_id", params.UserID)
 		rows, err = shard.ReadDB.Query(query, args...)
 	} else {
 		// Regular matching

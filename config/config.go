@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	Env                  string   `json:"env"`
 	Port                 string   `json:"port"`
 	JWTSecret            string   `json:"jwt_secret"`
 	JWTTokenDurationMins int      `json:"jwt_token_duration_minutes"`
@@ -19,6 +20,8 @@ type Config struct {
 	RateLimitReq         int      `json:"rate_limit_req"` // Requests per second
 	RateLimitBur         int      `json:"rate_limit_bur"` // Burst size
 	LogFile              string   `json:"log_file"`
+	LogAccessFile        string   `json:"log_access_file"`
+	LogErrorFile         string   `json:"log_error_file"`
 	LogMaxSize           int      `json:"log_max_size_mb"`
 	LogMaxBackups        int      `json:"log_max_backups"`
 	LogMaxAge            int      `json:"log_max_age_days"`
@@ -52,6 +55,8 @@ func loadConfig() (*Config, error) {
 		RateLimitBur:         20,
 		DBPaths:              []string{"data/shard1.db", "data/shard2.db", "data/shard3.db"},
 		LogFile:              "logs/app.log",
+		LogAccessFile:        "logs/access.log",
+		LogErrorFile:         "logs/error.log",
 		LogMaxSize:           10,
 		LogMaxBackups:        5,
 		LogMaxAge:            30,
