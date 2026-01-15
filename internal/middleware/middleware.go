@@ -77,6 +77,8 @@ func Logger(next http.Handler) http.Handler {
 		fields = appendOnlyIfNotEmpty(fields, "usrid", meta.UserID)
 		fields = appendOnlyIfNotEmpty(fields, "method", r.Method)
 		fields = appendOnlyIfNotEmpty(fields, "path", r.URL.Path)
+		fields = appendOnlyIfNotEmpty(fields, "query", r.URL.Query().Get("q"))
+		fields = appendOnlyIfNotEmpty(fields, "keyword", r.URL.Query().Get("keyword"))
 		fields = appendOnlyIfNotEmpty(fields, "folderid", meta.FolderID)
 		fields = appendOnlyIfNotEmpty(fields, "noteid", meta.NoteID)
 		fields = appendOnlyIfNotEmpty(fields, "ip", r.RemoteAddr)

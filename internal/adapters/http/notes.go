@@ -131,6 +131,8 @@ func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 		slog.Error("Search failed", "user_id", meta.UserID, "params", params, "error", err)
 		http.Error(w, "Search Failed: "+err.Error(), http.StatusInternalServerError)
 		return
+	} else {
+		slog.Info("Search Successful", "user_id", meta.UserID, "params", params, "# of notes", len(notes))
 	}
 
 	w.Header().Set("Content-Type", "application/json")

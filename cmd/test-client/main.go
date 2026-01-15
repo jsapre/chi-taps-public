@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"os"
 	"sync"
 	"time"
@@ -35,8 +36,8 @@ type User struct {
 
 func main() {
 	numUsers := 200
-	duration := 300 * time.Second
-	rate := vegeta.Rate{Freq: 200, Per: time.Second}
+	duration := 60 * time.Second
+	rate := vegeta.Rate{Freq: 300, Per: time.Second}
 
 	fmt.Printf("Starting load test with %d users at %d req/s for %v\n", numUsers, rate.Freq, duration)
 
@@ -64,7 +65,9 @@ func main() {
 		case "get_folders":
 			tgt.URL = _baseURL + "/folders"
 		case "search":
-			tgt.URL = _baseURL + "/notes?q=" + genBodyText(false, 5)
+			query := url.Values{}
+			query.Add("q", genBodyText(false, 5))
+			tgt.URL = _baseURL + "/notes?" + query.Encode()
 		case "create_note":
 			tgt.Method = "POST"
 			// Include user index in query to recover it in the result loop
@@ -92,7 +95,7 @@ func main() {
 			tgt.Header.Set("Content-Type", "application/json")
 			sizeToggle = !sizeToggle
 		case "get_notes":
-			tgt.URL = _baseURL + "/notes" // Fallback to list
+			tgt.URL = _baseURL + "/notes?folder_id=" + user.FolderID // Fallback to list
 		case "get_random_note":
 			user.mu.RLock()
 			// Note: each user should have at least one note anyway
@@ -142,7 +145,9 @@ eeeeeeeeeeee ttttttttt aaaaaaaa ooooooo iiiiiii nnnnnn ssssss hhhhhh rrrrrr dddd
 ccc uuu mmm www fff gg yy pp bb vv kk j x q z
 `
 	var result bytes.Buffer
-	result.WriteString("This is a note created during load testing.\n")
+	if length > 100 {
+		result.WriteString("This is a note created during load testing.\n")
+	}
 	if halfSize {
 		length /= 2
 	}

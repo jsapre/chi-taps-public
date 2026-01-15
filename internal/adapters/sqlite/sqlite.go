@@ -268,19 +268,6 @@ func (a *Adapter) initSchema() error {
 			_, _ = shard.ReadDB.Exec(migrationDropPasswordColumn)
 		}
 
-		// Drop old FTS table if it exists (naive migration for FTS fix)
-		// We can try to detect if it's contentless or not effectively by failure or just force recreate for dev/alpha.
-		// Since user asked for removal, let's force drop and recreate if needed or assume new env.
-		// A safe way for existing dev env: DROP TABLE IF EXISTS notes_fts; then create.
-		// But we already ran CREATE IF NOT EXISTS above.
-		// Let's execute a manual drop before schema init? No, initSchema is called continuously.
-		// We'll add a specific migration string to force the change once.
-		// Or just rely on user wiping DB.
-		// The user explicitly asked to remove body from table.
-		// Making it contentless requires DROP/CREATE usually.
-		_, _ = shard.ReadDB.Exec("DROP TABLE IF EXISTS notes_fts")
-		_, _ = shard.ReadDB.Exec(`CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body_text, keywords, content="")`)
-
 		if _, err := shard.ReadDB.Exec(triggerSchema); err != nil {
 			return fmt.Errorf("init triggers shard %d failed: %w", i, err)
 		}
