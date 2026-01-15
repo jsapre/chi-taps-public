@@ -50,9 +50,8 @@ type Verify2FARequest struct {
 
 // Login handles the user login request and returns a JWT token or 2FA requirement.
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
-	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
-		meta.Op = "Login"
-	}
+	_ = middleware.GetLogMetadataForOp(r.Context(), domain.LoginOp)
+
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid Request", http.StatusBadRequest)
@@ -82,9 +81,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 // Verify2FA handles the 2FA verification request.
 func (h *AuthHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
-	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
-		meta.Op = "Verify2FA"
-	}
+	_ = middleware.GetLogMetadataForOp(r.Context(), domain.Verify2FAOp)
 	var req Verify2FARequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid Request", http.StatusBadRequest)
@@ -105,9 +102,7 @@ func (h *AuthHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
 
 // Register handles the user registration request.
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
-	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
-		meta.Op = "Register"
-	}
+	_ = middleware.GetLogMetadataForOp(r.Context(), domain.RegisterOp)
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid Request", http.StatusBadRequest)
@@ -133,13 +128,10 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 
 // GetProfile handles the request to get the user's profile.
 func (h *AuthHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
-	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
-		meta.Op = "GetProfile"
-		meta.UserID = userID
-	}
+	ctx := r.Context()
+	meta := middleware.GetLogMetadataForOp(ctx, domain.GetProfileOp)
 
-	user, err := h.Service.GetProfile(userID)
+	user, err := h.Service.GetProfile(meta.UserID)
 	if err != nil {
 		http.Error(w, "Failed to get profile", http.StatusInternalServerError)
 		return
@@ -151,11 +143,8 @@ func (h *AuthHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 
 // UpdateProfile handles the request to update the user's profile.
 func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
-	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
-		meta.Op = "UpdateProfile"
-		meta.UserID = userID
-	}
+	ctx := r.Context()
+	meta := middleware.GetLogMetadataForOp(ctx, domain.UpdateProfileOp)
 
 	var req UpdateProfileRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -180,7 +169,7 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		updates["dob"] = req.DOB
 	}
 
-	if err := h.Service.UpdateProfile(userID, updates); err != nil {
+	if err := h.Service.UpdateProfile(meta.UserID, updates); err != nil {
 		http.Error(w, "Failed to update profile: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -191,11 +180,8 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 // UpdatePassword handles the request to update the user's password.
 func (h *AuthHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(middleware.UserIDKey).(string)
-	if meta, ok := r.Context().Value(middleware.LogMetadataKey).(*middleware.LogMetadata); ok {
-		meta.Op = "UpdatePassword"
-		meta.UserID = userID
-	}
+	ctx := r.Context()
+	meta := middleware.GetLogMetadataForOp(ctx, domain.UpdatePasswordOp)
 
 	var req UpdatePasswordRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -203,7 +189,7 @@ func (h *AuthHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.Service.UpdatePassword(userID, req.OldPassword, req.NewPassword); err != nil {
+	if err := h.Service.UpdatePassword(meta.UserID, req.OldPassword, req.NewPassword); err != nil {
 		http.Error(w, "Failed to update password: "+err.Error(), http.StatusUnauthorized)
 		return
 	}

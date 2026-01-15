@@ -68,3 +68,28 @@ type SearchParams struct {
 	StartDate *time.Time
 	EndDate   *time.Time
 }
+
+type Operation string
+
+const (
+	CreateNoteOp      Operation = "CRE_N"
+	UpdateNoteOp      Operation = "UPD_N"
+	DeleteNoteOp      Operation = "DEL_N"
+	MoveNotesOp       Operation = "MOV_N"
+	BulkDeleteNotesOp Operation = "BULK_DEL_N"
+	GetNoteOp         Operation = "GET_N"
+	ListNotesOp       Operation = "LIST_N"
+	SearchNotesOp     Operation = "SRCH_N"
+
+	DeleteFolderOp Operation = "DEL_F"
+	CreateFolderOp Operation = "CRE_F"
+	RenameFolderOp Operation = "REN_F"
+	GetFoldersOp   Operation = "GET_F"
+
+	UpdatePasswordOp Operation = "UPD_P"
+	LoginOp          Operation = "LOGIN"
+	Verify2FAOp      Operation = "VERIFY_2FA"
+	RegisterOp       Operation = "REG_U"
+	GetProfileOp     Operation = "GET_PROF"
+	UpdateProfileOp  Operation = "UPD_PROF"
+)

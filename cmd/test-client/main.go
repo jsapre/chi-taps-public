@@ -21,7 +21,7 @@ const (
 var _bodyText string
 
 func init() {
-	_bodyText = genBodyText(_bodyLength)
+	_bodyText = genBodyText(false, _bodyLength)
 }
 
 type User struct {
@@ -30,11 +30,12 @@ type User struct {
 	UserID   string
 	FolderID string
 	NoteIDs  []string
+	mu       sync.RWMutex
 }
 
 func main() {
 	numUsers := 200
-	duration := 600 * time.Second
+	duration := 300 * time.Second
 	rate := vegeta.Rate{Freq: 200, Per: time.Second}
 
 	fmt.Printf("Starting load test with %d users at %d req/s for %v\n", numUsers, rate.Freq, duration)
@@ -45,13 +46,15 @@ func main() {
 		fmt.Println("Failed to prepare users")
 		os.Exit(1)
 	}
-
+	var sizeToggle bool // Toggle between small and large body text
 	// 2. Define custom targeter for CRUD flow
 	targeter := func(tgt *vegeta.Target) error {
-		user := users[rand.Intn(len(users))]
+		uIdx := rand.Intn(len(users))
+		user := users[uIdx]
 
 		// Randomly pick an operation
-		ops := []string{"update_random_note", "create_note", "search", "update_random_note", "get_folders", "get_notes", "get_random_note", "update_random_note"}
+		ops := []string{"update_random_note", "create_note", "search", "update_random_note", "get_folders", "update_random_note",
+			"get_notes", "get_random_note", "update_random_note"}
 		op := ops[rand.Intn(len(ops))]
 
 		tgt.Method = "GET"
@@ -61,41 +64,68 @@ func main() {
 		case "get_folders":
 			tgt.URL = _baseURL + "/folders"
 		case "search":
-			tgt.URL = _baseURL + "/notes?q=test"
+			tgt.URL = _baseURL + "/notes?q=" + genBodyText(false, 5)
 		case "create_note":
 			tgt.Method = "POST"
-			tgt.URL = _baseURL + "/notes"
+			// Include user index in query to recover it in the result loop
+			tgt.URL = fmt.Sprintf("%s/notes?uidx=%d", _baseURL, uIdx)
 			body, _ := json.Marshal(map[string]string{
 				"title":     fmt.Sprintf("Load Test Note %d", rand.Intn(1000)),
-				"body_text": genBodyText(_bodyLength),
+				"body_text": genBodyText(sizeToggle, _bodyLength),
 				"folder_id": user.FolderID,
 			})
 			tgt.Body = body
 			tgt.Header.Set("Content-Type", "application/json")
+			sizeToggle = !sizeToggle
 		case "update_random_note":
+			user.mu.RLock()
+			// Note: each user should have at least one note anyway
 			noteID := user.NoteIDs[rand.Intn(len(user.NoteIDs))]
+			user.mu.RUnlock()
 			tgt.Method = "PATCH"
 			tgt.URL = _baseURL + "/notes/" + noteID
 			body, _ := json.Marshal(map[string]string{
 				"title":     fmt.Sprintf("Updated Title %d", rand.Intn(1000)),
-				"body_text": genBodyText(_bodyLength),
+				"body_text": genBodyText(sizeToggle, _bodyLength),
 			})
 			tgt.Body = body
 			tgt.Header.Set("Content-Type", "application/json")
+			sizeToggle = !sizeToggle
 		case "get_notes":
 			tgt.URL = _baseURL + "/notes" // Fallback to list
 		case "get_random_note":
+			user.mu.RLock()
+			// Note: each user should have at least one note anyway
 			noteID := user.NoteIDs[rand.Intn(len(user.NoteIDs))]
+			user.mu.RUnlock()
 			tgt.URL = _baseURL + "/notes/" + noteID
 		}
 
 		return nil
 	}
 
-	attacker := vegeta.NewAttacker()
+	attacker := vegeta.NewAttacker(vegeta.MaxBody(-1))
 	var metrics vegeta.Metrics
 	for res := range attacker.Attack(targeter, rate, duration, "CRUD Load Test") {
 		metrics.Add(res)
+
+		// Capture Note ID from successful creation
+		if res.Code == http.StatusCreated || res.Code == http.StatusOK {
+			if res.Method == "POST" && bytes.Contains([]byte(res.URL), []byte("/notes?uidx=")) {
+				var uIdx int
+				fmt.Sscanf(res.URL, _baseURL+"/notes?uidx=%d", &uIdx)
+				if uIdx < len(users) {
+					var noteData struct {
+						ID string `json:"id"`
+					}
+					if err := json.Unmarshal(res.Body, &noteData); err == nil && noteData.ID != "" {
+						users[uIdx].mu.Lock()
+						users[uIdx].NoteIDs = append(users[uIdx].NoteIDs, noteData.ID)
+						users[uIdx].mu.Unlock()
+					}
+				}
+			}
+		}
 	}
 	metrics.Close()
 
@@ -104,7 +134,8 @@ func main() {
 	fmt.Printf("Requests:        %d\n", metrics.Requests)
 }
 
-func genBodyText(length int) string {
+// genBodyText halfSize decides if the body text should be half the size of the given length
+func genBodyText(halfSize bool, length int) string {
 	// Generate random text
 	const charset = `
 eeeeeeeeeeee ttttttttt aaaaaaaa ooooooo iiiiiii nnnnnn ssssss hhhhhh rrrrrr dddd llll
@@ -112,6 +143,9 @@ ccc uuu mmm www fff gg yy pp bb vv kk j x q z
 `
 	var result bytes.Buffer
 	result.WriteString("This is a note created during load testing.\n")
+	if halfSize {
+		length /= 2
+	}
 	for range length {
 		result.WriteByte(charset[rand.Intn(len(charset))])
 	}

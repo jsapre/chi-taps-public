@@ -19,10 +19,8 @@ type FolderHandler struct {
 // CreateFolder handles the request to create a new folder.
 func (h *FolderHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	meta := middleware.GetLogMetadata(ctx)
-	if meta != nil {
-		meta.Op = "CreateFolder"
-	}
+	meta := middleware.GetLogMetadataForOp(ctx, domain.CreateFolderOp)
+
 	// Expect JSON body: {"name": "Folder Name"}
 	type Request struct {
 		Name string `json:"name"`
@@ -33,13 +31,7 @@ func (h *FolderHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, ok := r.Context().Value(middleware.UserIDKey).(string)
-	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	folder, err := h.Service.CreateFolder(req.Name, userID)
+	folder, err := h.Service.CreateFolder(req.Name, meta.UserID)
 	if err != nil {
 		if errors.Is(err, domain.ErrDuplicateFolderName) {
 			http.Error(w, err.Error(), http.StatusConflict)
@@ -56,17 +48,9 @@ func (h *FolderHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 // GetFolders handles the request to list all folders for the authenticated user.
 func (h *FolderHandler) GetFolders(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	meta := middleware.GetLogMetadata(ctx)
-	if meta != nil {
-		meta.Op = "GetFolders"
-	}
-	userID, ok := r.Context().Value(middleware.UserIDKey).(string)
-	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
+	meta := middleware.GetLogMetadataForOp(ctx, domain.GetFoldersOp)
 
-	folders, err := h.Service.GetFolders(userID)
+	folders, err := h.Service.GetFolders(meta.UserID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -79,10 +63,7 @@ func (h *FolderHandler) GetFolders(w http.ResponseWriter, r *http.Request) {
 // DeleteFolder handles the request to delete a folder by ID.
 func (h *FolderHandler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	meta := middleware.GetLogMetadata(ctx)
-	if meta != nil {
-		meta.Op = "DeleteFolder"
-	}
+	meta := middleware.GetLogMetadataForOp(ctx, domain.DeleteFolderOp)
 	// Extract ID from URL /folders/{id}
 	// Simplified parsing for standard net/http mux
 	parts := strings.Split(r.URL.Path, "/")
@@ -91,17 +72,9 @@ func (h *FolderHandler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	folderID := parts[len(parts)-1]
-	if meta != nil {
-		meta.FolderID = folderID
-	}
+	meta.FolderID = folderID
 
-	userID, ok := r.Context().Value(middleware.UserIDKey).(string)
-	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	if err := h.Service.DeleteFolder(userID, folderID); err != nil {
+	if err := h.Service.DeleteFolder(meta.UserID, folderID); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -112,19 +85,14 @@ func (h *FolderHandler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 // RenameFolder handles the request to rename an existing folder.
 func (h *FolderHandler) RenameFolder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	meta := middleware.GetLogMetadata(ctx)
-	if meta != nil {
-		meta.Op = "RenameFolder"
-	}
+	meta := middleware.GetLogMetadataForOp(ctx, domain.RenameFolderOp)
 	parts := strings.Split(r.URL.Path, "/")
 	if len(parts) < 3 {
 		http.Error(w, "Invalid folder ID", http.StatusBadRequest)
 		return
 	}
 	folderID := parts[len(parts)-1]
-	if meta != nil {
-		meta.FolderID = folderID
-	}
+	meta.FolderID = folderID
 	type Request struct {
 		Name string `json:"name"`
 	}
@@ -134,13 +102,7 @@ func (h *FolderHandler) RenameFolder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID, ok := r.Context().Value(middleware.UserIDKey).(string)
-	if !ok {
-		http.Error(w, "Unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	if err := h.Service.RenameFolder(userID, folderID, req.Name); err != nil {
+	if err := h.Service.RenameFolder(meta.UserID, folderID, req.Name); err != nil {
 		if errors.Is(err, domain.ErrDuplicateFolderName) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return

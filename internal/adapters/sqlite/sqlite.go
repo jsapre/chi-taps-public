@@ -77,7 +77,12 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 	var shards []*Shard
 
 	for _, path := range cfg.DBPaths {
-		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_busy_timeout=5000", path)
+		// Optimization parameters:
+		// _journal_mode=WAL: Better concurrency
+		// _synchronous=NORMAL: Faster commits in WAL mode (safe for application crashes)
+		// _journal_size_limit=67108864: Limit WAL size to 64MB when idle
+		// _cache_size=-2000: Cache 2000 pages (~8MB per shard)
+		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_journal_size_limit=67108864&_cache_size=-2000&_busy_timeout=5000", path)
 		db, err := sql.Open("sqlite3", dsn)
 		if err != nil {
 			return nil, fmt.Errorf("failed to open db %s: %w", path, err)
@@ -98,7 +103,29 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 		return nil, err
 	}
 
+	// Start background maintenance routine
+	adapter.startMaintenance()
+
 	return adapter, nil
+}
+
+// startMaintenance periodically runs checkpoints and incremental vacuum
+func (a *Adapter) startMaintenance() {
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			for _, shard := range a.shards {
+				_ = shard.Worker.ExecSync(func() error {
+					// Merge WAL file into the main database file without blocking
+					_, _ = shard.ReadDB.Exec("PRAGMA wal_checkpoint(PASSIVE)")
+					// Reclaim free pages if auto_vacuum=INCREMENTAL is enabled
+					_, _ = shard.ReadDB.Exec("PRAGMA incremental_vacuum")
+					return nil
+				})
+			}
+		}
+	}()
 }
 
 // Close closes all shard databases and stops all workers.
@@ -110,6 +137,10 @@ func (a *Adapter) Close() {
 }
 
 func (a *Adapter) initSchema() error {
+	// Global PRAGMAs for initial setup
+	initialPragmas := `
+	PRAGMA auto_vacuum = INCREMENTAL;
+	`
 	schema := `
 	CREATE TABLE IF NOT EXISTS users (
 		id TEXT PRIMARY KEY,
@@ -195,6 +226,11 @@ func (a *Adapter) initSchema() error {
 	migrationDropPasswordColumn := `ALTER TABLE users DROP COLUMN password_hash` // Note: SQLite 3.35+ supports DROP COLUMN
 
 	for i, shard := range a.shards {
+		// Run initial pragmas (auto_vacuum etc.)
+		if _, err := shard.ReadDB.Exec(initialPragmas); err != nil {
+			return fmt.Errorf("initial pragmas failed on shard %d: %w", i, err)
+		}
+
 		// Enable foreign keys for this connection
 		if _, err := shard.ReadDB.Exec("PRAGMA foreign_keys = ON;"); err != nil {
 			return fmt.Errorf("failed to enable foreign keys on shard %d: %w", i, err)

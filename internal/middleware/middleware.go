@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/time/rate"
 	"tnchi.com/goweb/internal/auth"
+	"tnchi.com/goweb/internal/core/domain"
 )
 
 type Middleware func(http.Handler) http.Handler
@@ -22,7 +23,7 @@ type LogMetadata struct {
 	UserID   string
 	FolderID string
 	NoteID   string
-	Op       string
+	Op       domain.Operation
 }
 
 // StatusRecorder wraps ResponseWriter to capture the status code
@@ -68,19 +69,28 @@ func Logger(next http.Handler) http.Handler {
 			}
 		}
 
-		slog.Info("Request",
-			"status", rec.status,
-			"op", meta.Op,
-			"method", r.Method,
-			"time_ms", time.Since(start).Milliseconds(),
-			"path", r.URL.Path,
-			"ip", r.RemoteAddr,
-			"usrid", meta.UserID,
-			"folderid", meta.FolderID,
-			"noteid", meta.NoteID,
-			"ua", r.UserAgent(),
-		)
+		// log only the fields of meta that are not empty
+		var fields []any
+		fields = append(fields, "status", rec.status)
+		fields = appendOnlyIfNotEmpty(fields, "op", string(meta.Op))
+		fields = append(fields, "time_ms", time.Since(start).Milliseconds())
+		fields = appendOnlyIfNotEmpty(fields, "usrid", meta.UserID)
+		fields = appendOnlyIfNotEmpty(fields, "method", r.Method)
+		fields = appendOnlyIfNotEmpty(fields, "path", r.URL.Path)
+		fields = appendOnlyIfNotEmpty(fields, "folderid", meta.FolderID)
+		fields = appendOnlyIfNotEmpty(fields, "noteid", meta.NoteID)
+		fields = appendOnlyIfNotEmpty(fields, "ip", r.RemoteAddr)
+		fields = appendOnlyIfNotEmpty(fields, "ua", r.UserAgent())
+
+		slog.Info("Request", fields...)
 	})
+}
+
+func appendOnlyIfNotEmpty(fields []any, key string, value string) []any {
+	if value != "" {
+		fields = append(fields, key, value)
+	}
+	return fields
 }
 
 var (
@@ -127,8 +137,9 @@ const (
 	LogMetadataKey contextKey = "logMetadata"
 )
 
-func GetLogMetadata(ctx context.Context) *LogMetadata {
+func GetLogMetadataForOp(ctx context.Context, op domain.Operation) *LogMetadata {
 	if meta, ok := ctx.Value(LogMetadataKey).(*LogMetadata); ok {
+		meta.Op = op
 		return meta
 	}
 	return nil
