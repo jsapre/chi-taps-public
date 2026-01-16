@@ -54,8 +54,8 @@ func main() {
 		user := users[uIdx]
 
 		// Randomly pick an operation
-		ops := []string{"create_note", "search", "update_random_note", "get_folders", "update_random_note",
-			"get_notes", "get_random_note"}
+		ops := []string{"update_random_note", "create_note", "update_random_note", "search", "update_random_note", "get_folders", "update_random_note",
+			"get_notes", "update_random_note", "get_random_note", "update_random_note", "update_random_note"}
 		op := ops[rand.Intn(len(ops))]
 
 		tgt.Method = "GET"

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/natefinch/lumberjack/v3"
@@ -20,10 +21,11 @@ type MultiHandler struct {
 	app    slog.Handler
 	err    slog.Handler
 	access slog.Handler
+	level  slog.Level
 }
 
 func (h *MultiHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	return level >= slog.LevelInfo
+	return level >= h.level
 }
 
 func (h *MultiHandler) Handle(ctx context.Context, r slog.Record) error {
@@ -50,6 +52,7 @@ func (h *MultiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 		app:    h.app.WithAttrs(attrs),
 		err:    h.err.WithAttrs(attrs),
 		access: h.access.WithAttrs(attrs),
+		level:  h.level,
 	}
 }
 
@@ -58,6 +61,22 @@ func (h *MultiHandler) WithGroup(name string) slog.Handler {
 		app:    h.app.WithGroup(name),
 		err:    h.err.WithGroup(name),
 		access: h.access.WithGroup(name),
+		level:  h.level,
+	}
+}
+
+func parseLevel(levelStr string) slog.Level {
+	switch strings.ToLower(levelStr) {
+	case "debug":
+		return slog.LevelDebug
+	case "info":
+		return slog.LevelInfo
+	case "warn":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
 	}
 }
 
@@ -68,6 +87,8 @@ func initLogger(cfg config.Config) {
 		slog.Error("Failed to create logs directory", "error", err)
 		os.Exit(1)
 	}
+
+	level := parseLevel(cfg.LogLevel)
 
 	createHandler := func(logFile string) slog.Handler {
 		lj, err := lumberjack.NewRoller(logFile, int64(cfg.LogMaxSize*1024*1024), &lumberjack.Options{
@@ -80,7 +101,7 @@ func initLogger(cfg config.Config) {
 			os.Exit(1)
 		}
 		return slog.NewJSONHandler(lj, &slog.HandlerOptions{
-			Level: slog.LevelInfo,
+			Level: level,
 			ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 				if a.Key == slog.TimeKey {
 					return slog.String("ts", a.Value.Time().UTC().Format(time.RFC3339Nano))
@@ -98,6 +119,7 @@ func initLogger(cfg config.Config) {
 		app:    appHandler,
 		access: accessHandler,
 		err:    errorHandler,
+		level:  level,
 	}
 
 	logger := slog.New(multiHandler).With(

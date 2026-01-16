@@ -27,6 +27,7 @@ type Config struct {
 	LogMaxAge            int      `json:"log_max_age_days"`
 	LogCompress          bool     `json:"log_compress"`
 	MasterKey            string   `json:"master_key"`
+	LogLevel             string   `json:"log_level"`
 }
 
 var _cfg *Config
@@ -62,6 +63,7 @@ func loadConfig() (*Config, error) {
 		LogMaxAge:            30,
 		LogCompress:          true,
 		MasterKey:            "super-secret-master-key-32-chars-",
+		LogLevel:             "info",
 	}
 
 	// Try to read config.json
@@ -83,6 +85,9 @@ func loadConfig() (*Config, error) {
 	}
 	if masterKey := os.Getenv("MASTER_KEY"); masterKey != "" {
 		cfg.MasterKey = masterKey
+	}
+	if logLevel := os.Getenv("LOG_LEVEL"); logLevel != "" {
+		cfg.LogLevel = logLevel
 	}
 	if req := os.Getenv("RATE_LIMIT_REQ"); req != "" {
 		if val, err := strconv.Atoi(req); err == nil {
