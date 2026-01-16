@@ -172,8 +172,12 @@ func prepareUsers(n int) []*User {
 
 			// Register
 			regBody, _ := json.Marshal(map[string]string{
-				"username": username,
-				"password": password,
+				"username":    username,
+				"password":    password,
+				"first_name":  "First" + username,
+				"last_name":   "Last" + username,
+				"email":       username + "@tnchi.com",
+				"human_token": "human-verified",
 			})
 			resp, err := http.Post(_baseURL+"/register", "application/json", bytes.NewBuffer(regBody))
 			if err != nil || resp.StatusCode != http.StatusCreated {

@@ -145,9 +145,9 @@ func (a *Adapter) initSchema() error {
 	CREATE TABLE IF NOT EXISTS users (
 		id TEXT PRIMARY KEY,
 		username TEXT UNIQUE NOT NULL,
-		first_name TEXT,
-		last_name TEXT,
-		email TEXT,
+		first_name TEXT NOT NULL,
+		last_name TEXT NOT NULL,
+		email TEXT UNIQUE NOT NULL,
 		mobile TEXT,
 		dob TEXT,
 		email_verified BOOLEAN DEFAULT 0,
@@ -209,6 +209,7 @@ func (a *Adapter) initSchema() error {
 	migrationUserEmail := `ALTER TABLE users ADD COLUMN email TEXT`
 	migrationUserMobile := `ALTER TABLE users ADD COLUMN mobile TEXT`
 	migrationUserDOB := `ALTER TABLE users ADD COLUMN dob TEXT`
+	migrationUserEmailUnique := `CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)`
 	migrationUserEmailVerified := `ALTER TABLE users ADD COLUMN email_verified BOOLEAN DEFAULT 0`
 	migrationUserMobileVerified := `ALTER TABLE users ADD COLUMN mobile_verified BOOLEAN DEFAULT 0`
 	migrationUserTwoFAEnabled := `ALTER TABLE users ADD COLUMN two_fa_enabled BOOLEAN DEFAULT 0`
@@ -252,6 +253,7 @@ func (a *Adapter) initSchema() error {
 		_, _ = shard.ReadDB.Exec(migrationUserEmail)
 		_, _ = shard.ReadDB.Exec(migrationUserMobile)
 		_, _ = shard.ReadDB.Exec(migrationUserDOB)
+		_, _ = shard.ReadDB.Exec(migrationUserEmailUnique)
 		_, _ = shard.ReadDB.Exec(migrationUserEmailVerified)
 		_, _ = shard.ReadDB.Exec(migrationUserMobileVerified)
 

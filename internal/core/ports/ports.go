@@ -37,7 +37,7 @@ type NoteRepository interface {
 // Driving Ports (Primary) - Services
 type AuthService interface {
 	Login(username, password string) (string, bool, error) // Returns token OR userID, needs2FA, error
-	Register(user *domain.User, password string) (*domain.User, error)
+	Register(user *domain.User, password, humanToken string) (*domain.User, error)
 	Verify2FA(userID, otp string) (string, error)
 	GetProfile(userID string) (*domain.User, error)
 	UpdateProfile(userID string, updates map[string]interface{}) error

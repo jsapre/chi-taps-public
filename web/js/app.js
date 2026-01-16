@@ -4,6 +4,8 @@ let currentFolderID = null;
 let currentNoteID = null;
 let saveTimeout = null;
 let isDirty = false;
+let regHumanVerified = false;
+let loginHumanVerified = false;
 const originalFetch = window.fetch;
 window.fetch = async (...args) => {
     const response = await originalFetch(...args);
@@ -80,8 +82,7 @@ function checkAuth() {
 
 async function login(username, password) {
     try {
-        const isHuman = document.getElementById('login-human').checked;
-        if (!isHuman) throw new Error('Please confirm you are a human');
+        if (!loginHumanVerified) throw new Error('Please confirm you are a human');
 
         const otpInput = document.getElementById('login-otp');
         const otp = otpInput.value;
@@ -128,8 +129,7 @@ async function login(username, password) {
 }
 
 async function register(username, password) {
-    const isHuman = document.getElementById('reg-human').checked;
-    if (!isHuman) throw new Error('Please confirm you are a human');
+    if (!regHumanVerified) throw new Error('Please confirm you are a human');
 
     const firstName = document.getElementById('reg-firstname').value;
     const lastName = document.getElementById('reg-lastname').value;
@@ -145,11 +145,15 @@ async function register(username, password) {
                 first_name: firstName,
                 last_name: lastName,
                 email: email,
-                mobile: mobile
+                mobile: mobile,
+                human_token: regHumanVerified ? "human-verified" : ""
             }),
             headers: { 'Content-Type': 'application/json' }
         });
-        if (!res.ok) throw new Error('Registration failed');
+        if (!res.ok) {
+            const data = await res.json();
+            throw new Error(data.message || 'Registration failed');
+        }
         // Auto login
         await login(username, password);
     } catch (e) {
@@ -640,6 +644,26 @@ document.getElementById('btn-register').onclick = () => register(
     document.getElementById('reg-username').value,
     document.getElementById('reg-password').value
 );
+
+document.getElementById('reg-human').addEventListener('change', (e) => {
+    if (e.isTrusted) {
+        regHumanVerified = e.target.checked;
+    } else {
+        e.target.checked = false;
+        regHumanVerified = false;
+        alert("Programmatic check detected. Real humans only!");
+    }
+});
+
+document.getElementById('login-human').addEventListener('change', (e) => {
+    if (e.isTrusted) {
+        loginHumanVerified = e.target.checked;
+    } else {
+        e.target.checked = false;
+        loginHumanVerified = false;
+        alert("Programmatic check detected. Real humans only!");
+    }
+});
 
 document.getElementById('btn-logout').onclick = logout;
 

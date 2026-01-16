@@ -21,13 +21,14 @@ type LoginRequest struct {
 }
 
 type RegisterRequest struct {
-	Username  string `json:"username"`
-	Password  string `json:"password"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Email     string `json:"email"`
-	Mobile    string `json:"mobile"`
-	DOB       string `json:"dob"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	FirstName  string `json:"first_name"`
+	LastName   string `json:"last_name"`
+	Email      string `json:"email"`
+	Mobile     string `json:"mobile"`
+	DOB        string `json:"dob"`
+	HumanToken string `json:"human_token"`
 }
 
 type UpdateProfileRequest struct {
@@ -116,7 +117,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		Email:     req.Email,
 		Mobile:    req.Mobile,
 		DOB:       req.DOB,
-	}, req.Password)
+	}, req.Password, req.HumanToken)
 	if err != nil {
 		http.Error(w, "Registration Failed: "+err.Error(), http.StatusBadRequest)
 		return
