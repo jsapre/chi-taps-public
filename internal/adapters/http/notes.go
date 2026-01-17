@@ -30,7 +30,7 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/form-data") {
 		if err := r.ParseMultipartForm(10 << 20); err != nil { // 10MB limit
-			http.Error(w, "Parse Form Error", http.StatusBadRequest)
+			JSONError(w, "Parse Form Error", http.StatusBadRequest)
 			return
 		}
 
@@ -41,7 +41,7 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 
 		file, header, err := r.FormFile("file")
 		if err != nil {
-			http.Error(w, "File Error", http.StatusBadRequest)
+			JSONError(w, "File Error", http.StatusBadRequest)
 			return
 		}
 		defer file.Close()
@@ -53,13 +53,13 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 
 		buf := new(bytes.Buffer)
 		if _, err := io.Copy(buf, file); err != nil {
-			http.Error(w, "File Read Error", http.StatusInternalServerError)
+			JSONError(w, "File Read Error", http.StatusInternalServerError)
 			return
 		}
 		n.BodyBinary = buf.Bytes()
 	} else {
 		if err := json.NewDecoder(r.Body).Decode(&n); err != nil {
-			http.Error(w, "Invalid Body", http.StatusBadRequest)
+			JSONError(w, "Invalid Body", http.StatusBadRequest)
 			return
 		}
 		meta.FolderID = n.FolderID
@@ -73,7 +73,7 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 	// NoteService interface has CreateNote(note).
 
 	if err := h.Service.CreateNote(&n); err != nil {
-		http.Error(w, "Create Failed: "+err.Error(), http.StatusInternalServerError)
+		JSONError(w, "Create Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -93,7 +93,7 @@ func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 		notes, err := h.Service.GetByFolder(meta.UserID, folderID)
 		if err != nil {
 			slog.Error("GetByFolder failed", "user_id", meta.UserID, "folder_id", folderID, "error", err)
-			http.Error(w, "Get By Folder Failed: "+err.Error(), http.StatusInternalServerError)
+			JSONError(w, "Get By Folder Failed: "+err.Error(), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -129,7 +129,7 @@ func (h *NoteHandler) GetNotes(w http.ResponseWriter, r *http.Request) {
 	notes, err := h.Service.Search(params)
 	if err != nil {
 		slog.Error("Search failed", "user_id", meta.UserID, "params", params, "error", err)
-		http.Error(w, "Search Failed: "+err.Error(), http.StatusInternalServerError)
+		JSONError(w, "Search Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	} else {
 		slog.Info("Search Successful", "user_id", meta.UserID, "params", params, "# of notes", len(notes))
@@ -175,7 +175,7 @@ func (h *NoteHandler) DeleteNote(w http.ResponseWriter, r *http.Request) {
 	meta.NoteID = noteID
 
 	if err := h.Service.Delete(meta.UserID, noteID); err != nil {
-		http.Error(w, "Delete Failed", http.StatusInternalServerError)
+		JSONError(w, "Delete Failed", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -192,12 +192,12 @@ func (h *NoteHandler) UpdateNote(w http.ResponseWriter, r *http.Request) {
 
 	var updates map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&updates); err != nil {
-		http.Error(w, "Invalid Body", http.StatusBadRequest)
+		JSONError(w, "Invalid Body", http.StatusBadRequest)
 		return
 	}
 
 	if err := h.Service.Update(meta.UserID, noteID, updates); err != nil {
-		http.Error(w, "Update Failed: "+err.Error(), http.StatusInternalServerError)
+		JSONError(w, "Update Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
@@ -221,7 +221,7 @@ func (h *NoteHandler) MoveNotes(w http.ResponseWriter, r *http.Request) {
 	meta.FolderID = req.DestFolderID
 
 	if err := h.Service.MoveNotes(meta.UserID, req.NoteIDs, req.DestFolderID); err != nil {
-		http.Error(w, "Move Failed: "+err.Error(), http.StatusInternalServerError)
+		JSONError(w, "Move Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -246,7 +246,7 @@ func (h *NoteHandler) BulkDeleteNotes(w http.ResponseWriter, r *http.Request) {
 
 	// Service assumes validation of IDs ownership via repository or we trust ID + UserID combo in SQL
 	if err := h.Service.BulkDelete(meta.UserID, req.NoteIDs); err != nil {
-		http.Error(w, "Bulk Delete Failed: "+err.Error(), http.StatusInternalServerError)
+		JSONError(w, "Bulk Delete Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 

@@ -94,7 +94,10 @@ async function login(username, password) {
                 body: JSON.stringify({ user_id: localStorage.getItem('temp_user_id'), otp }),
                 headers: { 'Content-Type': 'application/json' }
             });
-            if (!res.ok) throw new Error('Invalid OTP');
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.message || 'Login failed');
+            }
             const data = await res.json();
             token = data.token;
             localStorage.setItem('token', token);
@@ -109,7 +112,10 @@ async function login(username, password) {
             headers: { 'Content-Type': 'application/json' }
         });
 
-        if (!res.ok) throw new Error('Login failed');
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.message || 'Login failed');
+        }
         const data = await res.json();
 
         if (data.needs_2fa) {
@@ -229,7 +235,10 @@ async function renameFolder(id, oldName) {
     });
 
     if (res.status === 409) return alert("Folder name already exists");
-    if (!res.ok) return alert("Failed to rename folder");
+    if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return alert(data.message || "Failed to rename folder");
+    }
 
     loadFolders();
 }
@@ -242,7 +251,10 @@ async function deleteFolder(id, name) {
         headers: { 'Authorization': `Bearer ${token}` }
     });
 
-    if (!res.ok) return alert("Failed to delete folder");
+    if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return alert(data.message || "Failed to delete folder");
+    }
 
     if (currentFolderID === id) {
         currentFolderID = null;
@@ -293,7 +305,8 @@ async function createFolder() {
     }
 
     if (!res.ok) {
-        alert("Failed to create folder");
+        const data = await res.json().catch(() => ({}));
+        alert(data.message || "Failed to create folder");
         return;
     }
     loadFolders();
@@ -509,7 +522,8 @@ async function createNote() {
         }
     });
     if (!res.ok) {
-        alert("Failed to create note");
+        const data = await res.json().catch(() => ({}));
+        alert(data.message || "Failed to create note");
         return;
     }
     const note = await res.json();
@@ -557,7 +571,10 @@ async function saveNote() {
                 'Authorization': `Bearer ${token}`
             }
         });
-        if (!res.ok) throw new Error('Failed to save');
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.message || 'Failed to save');
+        }
 
         isDirty = false;
         app.saveStatus.innerText = "Saved";
@@ -611,7 +628,10 @@ async function deleteSelectedNotes() {
             }
         });
 
-        if (!res.ok) throw new Error('Failed to delete notes');
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.message || 'Failed to delete notes');
+        }
 
         selectedNoteIDs.clear();
         updateBulkButtonsVisibility();
@@ -822,7 +842,10 @@ async function saveProfile() {
                 'Authorization': `Bearer ${token}`
             }
         });
-        if (!res.ok) throw new Error('Failed to update profile');
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.message || 'Failed to update profile');
+        }
 
         // Update password if provided
         if (oldPass && newPass) {
@@ -835,8 +858,8 @@ async function saveProfile() {
                 }
             });
             if (!passRes.ok) {
-                const errData = await passRes.text();
-                throw new Error('Password update failed: ' + errData);
+                const data = await passRes.json().catch(() => ({}));
+                throw new Error(data.message || 'Password update failed');
             }
             document.getElementById('prof-old-pass').value = '';
             document.getElementById('prof-new-pass').value = '';

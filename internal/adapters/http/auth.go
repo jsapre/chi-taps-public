@@ -55,13 +55,13 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	var req LoginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		JSONError(w, "Invalid Request", http.StatusBadRequest)
 		return
 	}
 
 	result, needs2FA, err := h.Service.Login(req.Username, req.Password)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusUnauthorized)
+		JSONError(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
 
@@ -85,13 +85,13 @@ func (h *AuthHandler) Verify2FA(w http.ResponseWriter, r *http.Request) {
 	_ = middleware.GetLogMetadataForOp(r.Context(), domain.Verify2FAOp)
 	var req Verify2FARequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		JSONError(w, "Invalid Request", http.StatusBadRequest)
 		return
 	}
 
 	token, err := h.Service.Verify2FA(req.UserID, req.OTP)
 	if err != nil {
-		http.Error(w, "Invalid or expired OTP", http.StatusUnauthorized)
+		JSONError(w, "Invalid or expired OTP", http.StatusUnauthorized)
 		return
 	}
 
@@ -106,7 +106,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 	_ = middleware.GetLogMetadataForOp(r.Context(), domain.RegisterOp)
 	var req RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		JSONError(w, "Invalid Request", http.StatusBadRequest)
 		return
 	}
 
@@ -119,7 +119,7 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		DOB:       req.DOB,
 	}, req.Password, req.HumanToken)
 	if err != nil {
-		http.Error(w, "Registration Failed: "+err.Error(), http.StatusBadRequest)
+		JSONError(w, "Registration Failed: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -134,7 +134,7 @@ func (h *AuthHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 
 	user, err := h.Service.GetProfile(meta.UserID)
 	if err != nil {
-		http.Error(w, "Failed to get profile", http.StatusInternalServerError)
+		JSONError(w, "Failed to get profile", http.StatusInternalServerError)
 		return
 	}
 
@@ -149,7 +149,7 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 	var req UpdateProfileRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		JSONError(w, "Invalid Request", http.StatusBadRequest)
 		return
 	}
 
@@ -171,7 +171,7 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.Service.UpdateProfile(meta.UserID, updates); err != nil {
-		http.Error(w, "Failed to update profile: "+err.Error(), http.StatusInternalServerError)
+		JSONError(w, "Failed to update profile: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -186,12 +186,12 @@ func (h *AuthHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
 
 	var req UpdatePasswordRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid Request", http.StatusBadRequest)
+		JSONError(w, "Invalid Request", http.StatusBadRequest)
 		return
 	}
 
 	if err := h.Service.UpdatePassword(meta.UserID, req.OldPassword, req.NewPassword); err != nil {
-		http.Error(w, "Failed to update password: "+err.Error(), http.StatusUnauthorized)
+		JSONError(w, "Failed to update password: "+err.Error(), http.StatusUnauthorized)
 		return
 	}
 

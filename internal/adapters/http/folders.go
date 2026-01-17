@@ -27,17 +27,17 @@ func (h *FolderHandler) CreateFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	var req Request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		JSONError(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
 	folder, err := h.Service.CreateFolder(req.Name, meta.UserID)
 	if err != nil {
 		if errors.Is(err, domain.ErrDuplicateFolderName) {
-			http.Error(w, err.Error(), http.StatusConflict)
+			JSONError(w, err.Error(), http.StatusConflict)
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		JSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -52,7 +52,7 @@ func (h *FolderHandler) GetFolders(w http.ResponseWriter, r *http.Request) {
 
 	folders, err := h.Service.GetFolders(meta.UserID)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		JSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -68,14 +68,14 @@ func (h *FolderHandler) DeleteFolder(w http.ResponseWriter, r *http.Request) {
 	// Simplified parsing for standard net/http mux
 	parts := strings.Split(r.URL.Path, "/")
 	if len(parts) < 3 {
-		http.Error(w, "Invalid folder ID", http.StatusBadRequest)
+		JSONError(w, "Invalid folder ID", http.StatusBadRequest)
 		return
 	}
 	folderID := parts[len(parts)-1]
 	meta.FolderID = folderID
 
 	if err := h.Service.DeleteFolder(meta.UserID, folderID); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		JSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
@@ -88,7 +88,7 @@ func (h *FolderHandler) RenameFolder(w http.ResponseWriter, r *http.Request) {
 	meta := middleware.GetLogMetadataForOp(ctx, domain.RenameFolderOp)
 	parts := strings.Split(r.URL.Path, "/")
 	if len(parts) < 3 {
-		http.Error(w, "Invalid folder ID", http.StatusBadRequest)
+		JSONError(w, "Invalid folder ID", http.StatusBadRequest)
 		return
 	}
 	folderID := parts[len(parts)-1]
@@ -98,16 +98,16 @@ func (h *FolderHandler) RenameFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	var req Request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		JSONError(w, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
 	if err := h.Service.RenameFolder(meta.UserID, folderID, req.Name); err != nil {
 		if errors.Is(err, domain.ErrDuplicateFolderName) {
-			http.Error(w, err.Error(), http.StatusConflict)
+			JSONError(w, err.Error(), http.StatusConflict)
 			return
 		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		JSONError(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
