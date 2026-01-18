@@ -8,6 +8,7 @@ import (
 type UserRepository interface {
 	CreateUser(user *domain.User, auth *domain.UserAuthState) error
 	GetByUsername(username string) (*domain.User, error)
+	GetByEmail(email string) (*domain.User, error)
 	GetByID(id string) (*domain.User, error)
 	GetAuthState(userID string) (*domain.UserAuthState, error)
 	UpdateAuthState(auth *domain.UserAuthState) error

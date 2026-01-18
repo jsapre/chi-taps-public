@@ -224,6 +224,10 @@ func (s *AuthService) UpdatePassword(userID, oldPassword, newPassword string) er
 		return errors.New("invalid old password")
 	}
 
+	if len(newPassword) < 10 {
+		return errors.New("new password must be at least 10 characters long")
+	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
 	if err != nil {
 		return err
@@ -257,12 +261,14 @@ func (s *AuthService) validateUser(user *domain.User, password string, isNew boo
 		return errors.New("invalid email format")
 	}
 
-	// Check if email already exists (if it's a new user or email changed)
-	// For simplicity, we can let the DB unique check handle this, or we could query.
-	// The user request said "email can not be blank and should be unique and correct email format."
-	// Backend validation for uniqueness:
-	// If it's a new registration, we check if email is taken.
-	// If it's a profile update and email changed, we check if it's taken.
+	// Check if email already exists
+	existing, err := s.repo.GetByEmail(user.Email)
+	if err != nil {
+		return err
+	}
+	if existing != nil && existing.ID != user.ID {
+		return domain.ErrEmailTaken
+	}
 
 	return nil
 }

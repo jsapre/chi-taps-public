@@ -8,11 +8,17 @@ let regHumanVerified = false;
 let loginHumanVerified = false;
 const originalFetch = window.fetch;
 window.fetch = async (...args) => {
-    const response = await originalFetch(...args);
-    if (response.status === 429) {
-        alert('Too many requests. Please slow down and try again later.');
+    try {
+        const response = await originalFetch(...args);
+        if (response.status === 429) {
+            alert('Too many requests. Please slow down and try again later.');
+        }
+        return response;
+    } catch (error) {
+        console.error('Fetch error:', error);
+        alert('Server not available. Please check your connection or try again later.');
+        throw new Error('Server not available. Please check your connection or try again later.');
     }
-    return response;
 };
 
 // DOM Elements
@@ -62,6 +68,13 @@ function logout() {
     currentNoteID = null;
     selectedNoteIDs.clear();
     updateBulkButtonsVisibility();
+
+    // Clear UI state
+    app.folderList.innerHTML = '';
+    app.noteList.innerHTML = '';
+    app.editorContent.classList.add('hidden');
+    app.editorEmpty.classList.remove('hidden');
+
     checkAuth();
 }
 
@@ -72,6 +85,7 @@ function checkAuth() {
         app.authOverlay.classList.add('hidden');
         app.mainLayout.classList.remove('hidden');
         document.getElementById('user-display').innerText = localStorage.getItem('username') || 'User';
+        document.getElementById('auth-error').innerText = ''; // Clear error on successful auth state
         loadFolders();
     } else {
         app.authOverlay.classList.remove('hidden');
@@ -692,12 +706,14 @@ app.tabLogin.onclick = () => {
     app.registerForm.style.display = 'none';
     app.tabLogin.classList.add('active');
     app.tabRegister.classList.remove('active');
+    document.getElementById('auth-error').innerText = '';
 };
 app.tabRegister.onclick = () => {
     app.loginForm.style.display = 'none';
     app.registerForm.style.display = 'block';
     app.tabRegister.classList.add('active');
     app.tabLogin.classList.remove('active');
+    document.getElementById('auth-error').innerText = '';
 };
 
 document.getElementById('btn-new-folder').onclick = createFolder;
@@ -831,6 +847,18 @@ async function saveProfile() {
 
     const oldPass = document.getElementById('prof-old-pass').value;
     const newPass = document.getElementById('prof-new-pass').value;
+
+    if (newPass && newPass.length < 10) {
+        msg.innerText = 'New password must be at least 10 characters long';
+        msg.style.color = 'red';
+        return;
+    }
+
+    if (newPass && !oldPass) {
+        msg.innerText = 'Old password is required to set a new password';
+        msg.style.color = 'red';
+        return;
+    }
 
     try {
         // Update basic info

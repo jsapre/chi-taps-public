@@ -35,9 +35,9 @@ type User struct {
 }
 
 func main() {
-	numUsers := 200
-	duration := 60 * time.Second
-	rate := vegeta.Rate{Freq: 400, Per: time.Second}
+	numUsers := 1000
+	duration := 1800 * time.Second
+	rate := vegeta.Rate{Freq: 300, Per: time.Second}
 
 	fmt.Printf("Starting load test with %d users at %d req/s for %v\n", numUsers, rate.Freq, duration)
 
@@ -167,7 +167,7 @@ func prepareUsers(n int) []*User {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Add(-1)
-			username := fmt.Sprintf("loaduser_%d_%d", idx, time.Now().UnixNano()%1000)
+			username := fmt.Sprintf("lusr2_%d_%d", idx, time.Now().UnixNano()%1000)
 			password := "password123"
 
 			// Register
@@ -179,40 +179,43 @@ func prepareUsers(n int) []*User {
 				"email":       username + "@tnchi.com",
 				"human_token": "human-verified",
 			})
-			resp, err := http.Post(_baseURL+"/register", "application/json", bytes.NewBuffer(regBody))
-			if err != nil || resp.StatusCode != http.StatusCreated {
+			resp1, err := http.Post(_baseURL+"/register", "application/json", bytes.NewBuffer(regBody))
+			if err != nil || resp1.StatusCode != http.StatusCreated {
+				fmt.Printf("Failed to register  user %s:  error=%v\n", username, err)
 				return
 			}
-			defer resp.Body.Close()
+			defer resp1.Body.Close()
 
 			// Login
 			loginBody, _ := json.Marshal(map[string]string{
 				"username": username,
 				"password": password,
 			})
-			resp, err = http.Post(_baseURL+"/login", "application/json", bytes.NewBuffer(loginBody))
-			if err != nil || resp.StatusCode != http.StatusOK {
+			resp2, err := http.Post(_baseURL+"/login", "application/json", bytes.NewBuffer(loginBody))
+			if err != nil || resp2.StatusCode != http.StatusOK {
+				fmt.Printf("Failed to login for user %s:  error=%v\n", username, err)
 				return
 			}
-			defer resp.Body.Close()
+			defer resp2.Body.Close()
 			var loginData struct {
 				Token string `json:"token"`
 			}
-			json.NewDecoder(resp.Body).Decode(&loginData)
+			json.NewDecoder(resp2.Body).Decode(&loginData)
 
 			// Create Folder
 			folderReq, _ := http.NewRequest("POST", _baseURL+"/folders", bytes.NewBuffer([]byte(`{"name":"LoadTestFolder"}`)))
 			folderReq.Header.Set("Authorization", "Bearer "+loginData.Token)
 			folderReq.Header.Set("Content-Type", "application/json")
-			resp, err = http.DefaultClient.Do(folderReq)
-			if err != nil || resp.StatusCode != http.StatusOK {
+			resp3, err := http.DefaultClient.Do(folderReq)
+			if err != nil || resp3.StatusCode != http.StatusOK {
+				fmt.Printf("Failed to create folder for user %s:  error=%v\n", username, err)
 				return
 			}
-			defer resp.Body.Close()
+			defer resp3.Body.Close()
 			var folderData struct {
 				ID string `json:"id"`
 			}
-			json.NewDecoder(resp.Body).Decode(&folderData)
+			json.NewDecoder(resp3.Body).Decode(&folderData)
 
 			user := &User{
 				Username: username,
@@ -224,16 +227,17 @@ func prepareUsers(n int) []*User {
 			noteReq, _ := http.NewRequest("POST", _baseURL+"/notes", bytes.NewBuffer([]byte(fmt.Sprintf(`{"title":"Initial Note","folder_id":"%s"}`, folderData.ID))))
 			noteReq.Header.Set("Authorization", "Bearer "+loginData.Token)
 			noteReq.Header.Set("Content-Type", "application/json")
-			resp, err = http.DefaultClient.Do(noteReq)
-			if err == nil && resp.StatusCode >= http.StatusOK {
+			resp4, err := http.DefaultClient.Do(noteReq)
+			if err == nil && resp4.StatusCode >= http.StatusOK {
 				var noteData struct {
 					ID string `json:"id"`
 				}
-				json.NewDecoder(resp.Body).Decode(&noteData)
+				json.NewDecoder(resp4.Body).Decode(&noteData)
 				user.NoteIDs = append(user.NoteIDs, noteData.ID)
 			} else {
-				fmt.Printf("Failed to create note for user %s\n", username)
+				fmt.Printf("Failed to create note for user %s:  error=%v\n", username, err)
 			}
+			defer resp4.Body.Close()
 
 			mu.Lock()
 			users = append(users, user)

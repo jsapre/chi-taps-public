@@ -315,6 +315,9 @@ func (a *Adapter) CreateUser(user *domain.User, auth *domain.UserAuthState) erro
 		queryUser := `INSERT INTO users (id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 		_, err = tx.Exec(queryUser, user.ID, user.Username, user.FirstName, user.LastName, user.Email, user.Mobile, user.DOB, user.EmailVerified, user.MobileVerified, user.TwoFAEnabled, user.CreatedAt)
 		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed: users.email") {
+				return domain.ErrEmailTaken
+			}
 			return err
 		}
 
@@ -334,6 +337,23 @@ func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
 		var u domain.User
 		query := "SELECT id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at FROM users WHERE username = ?"
 		row := shard.ReadDB.QueryRow(query, username)
+		err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt)
+		if err == nil {
+			return &u, nil
+		}
+		if err != sql.ErrNoRows {
+			return nil, err
+		}
+	}
+	return nil, nil // Not found
+}
+
+// GetByEmail retrieves a user by their email address by searching all shards.
+func (a *Adapter) GetByEmail(email string) (*domain.User, error) {
+	for _, shard := range a.shards {
+		var u domain.User
+		query := "SELECT id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at FROM users WHERE email = ?"
+		row := shard.ReadDB.QueryRow(query, email)
 		err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt)
 		if err == nil {
 			return &u, nil
@@ -417,7 +437,13 @@ func (a *Adapter) UpdateUser(user *domain.User) error {
 	return shard.Worker.ExecSync(func() error {
 		query := `UPDATE users SET first_name = ?, last_name = ?, email = ?, mobile = ?, dob = ?, email_verified = ?, mobile_verified = ?, two_fa_enabled = ? WHERE id = ?`
 		_, err := shard.ReadDB.Exec(query, user.FirstName, user.LastName, user.Email, user.Mobile, user.DOB, user.EmailVerified, user.MobileVerified, user.TwoFAEnabled, user.ID)
-		return err
+		if err != nil {
+			if strings.Contains(err.Error(), "UNIQUE constraint failed: users.email") {
+				return domain.ErrEmailTaken
+			}
+			return err
+		}
+		return nil
 	})
 }
 

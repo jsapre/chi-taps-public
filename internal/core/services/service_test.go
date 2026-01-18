@@ -26,6 +26,15 @@ func (m *MockUserRepository) GetByUsername(username string) (*domain.User, error
 	return m.users[username], nil
 }
 
+func (m *MockUserRepository) GetByEmail(email string) (*domain.User, error) {
+	for _, u := range m.users {
+		if u.Email == email {
+			return u, nil
+		}
+	}
+	return nil, nil
+}
+
 func (m *MockUserRepository) GetByID(id string) (*domain.User, error) {
 	for _, u := range m.users {
 		if u.ID == id {

@@ -138,6 +138,7 @@ textarea {
     flex: 1;
     padding: 0.6rem;
     border-radius: 4px;
+    background: rgba(69, 68, 68, 0.005);
     color: #c4bdbd;
     font-weight: 600;
     border-bottom: none;
@@ -451,4 +452,11 @@ li .preview {
 #btn-cancel-move {
     background: #ccc;
     color: #333;
+}
+
+.user-actions-column {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
 }

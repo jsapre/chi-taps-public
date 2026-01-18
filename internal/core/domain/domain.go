@@ -7,6 +7,7 @@ import (
 
 var (
 	ErrDuplicateFolderName = errors.New("folder name already exists for this user")
+	ErrEmailTaken          = errors.New("email address is already in use")
 )
 
 type User struct {

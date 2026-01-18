@@ -31,7 +31,8 @@
                 </div>
                 <div id="form-register" style="display:none;">
                     <input type="text" id="reg-username" placeholder="Username (min 5 chars)" required minlength="5">
-                    <input type="password" id="reg-password" placeholder="Password (min 10 chars)" required minlength="10" style="margin-top: 5px;">
+                    <input type="password" id="reg-password" placeholder="Password (min 10 chars)" required
+                        minlength="10" style="margin-top: 5px;">
                     <input type="text" id="reg-firstname" placeholder="First Name" required style="margin-top: 5px;">
                     <input type="text" id="reg-lastname" placeholder="Last Name" required style="margin-top: 5px;">
                     <input type="email" id="reg-email" placeholder="Email" required style="margin-top: 5px;">
@@ -50,13 +51,14 @@
             <aside class="sidebar-folders">
                 <div class="header user-meta"
                     style="padding: 0.8rem 1rem; flex-direction: row; border-bottom: 1px solid var(--border);">
-                    <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                        <small id="user-display" style="color: #666; font-size: 0.9rem; font-weight: 600;"></small>
-                        <div style="display: flex; gap: 8px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; width: 100%;">
+                        <small id="user-display"
+                            style="color: #666; font-size: 0.9rem; font-weight: 600; margin-top: 4px;"></small>
+                        <div class="user-actions-column">
                             <button id="btn-profile"
-                                style="font-size: 0.8rem; color: var(--primary); text-decoration: none; border: 1px solid var(--primary); padding: 2px 8px; border-radius: 4px;">Profile</button>
+                                style="font-size: 0.75rem; color: var(--primary); text-decoration: none; border: 1px solid var(--primary); padding: 2px 8px; border-radius: 4px; width: 60px;">Profile</button>
                             <button id="btn-logout"
-                                style="font-size: 0.8rem; color: #666; text-decoration: none; border: 1px solid #ccc; padding: 2px 8px; border-radius: 4px;">Logout</button>
+                                style="font-size: 0.75rem; color: #666; text-decoration: none; border: 1px solid #ccc; padding: 2px 8px; border-radius: 4px; width: 60px; margin-top: 4px;">Logout</button>
                         </div>
                     </div>
                 </div>
@@ -146,34 +148,42 @@
                 <h3>User Profile</h3>
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label style="display:block; font-size: 0.8rem; color: #666;">First Name</label>
-                    <input type="text" id="prof-firstname" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+                    <input type="text" id="prof-firstname"
+                        style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
                 </div>
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label style="display:block; font-size: 0.8rem; color: #666;">Last Name</label>
-                    <input type="text" id="prof-lastname" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+                    <input type="text" id="prof-lastname"
+                        style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
                 </div>
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label style="display:block; font-size: 0.8rem; color: #666;">Email</label>
-                    <input type="email" id="prof-email" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+                    <input type="email" id="prof-email"
+                        style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
                     <span id="email-verified-status" style="font-size: 0.7rem;"></span>
                 </div>
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label style="display:block; font-size: 0.8rem; color: #666;">Mobile</label>
-                    <input type="text" id="prof-mobile" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+                    <input type="text" id="prof-mobile"
+                        style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
                     <span id="mobile-verified-status" style="font-size: 0.7rem;"></span>
                 </div>
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label style="display:block; font-size: 0.8rem; color: #666;">DOB</label>
-                    <input type="date" id="prof-dob" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+                    <input type="date" id="prof-dob"
+                        style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
                 </div>
                 <hr style="margin: 1.5rem 0; border: none; border-top: 1px solid var(--border);">
                 <h4>Change Password</h4>
                 <div class="form-group" style="margin-top: 1rem; margin-bottom: 1rem;">
-                    <input type="password" id="prof-old-pass" placeholder="Old Password" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
-                    <input type="password" id="prof-new-pass" placeholder="New Password" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; margin-top: 5px;">
+                    <input type="password" id="prof-old-pass" placeholder="Old Password"
+                        style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;">
+                    <input type="password" id="prof-new-pass" placeholder="New Password"
+                        style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; margin-top: 5px;">
                 </div>
                 <div class="modal-actions">
-                    <button id="btn-save-profile" style="background: var(--primary); color: white;">Save Profile</button>
+                    <button id="btn-save-profile" style="background: var(--primary); color: white;">Save
+                        Profile</button>
                     <button id="btn-close-profile" style="background: #ccc; color: #333;">Close</button>
                 </div>
                 <p id="profile-msg" style="margin-top: 10px; font-size: 0.9rem; text-align: center;"></p>

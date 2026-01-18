@@ -119,6 +119,10 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		DOB:       req.DOB,
 	}, req.Password, req.HumanToken)
 	if err != nil {
+		if err == domain.ErrEmailTaken {
+			JSONError(w, err.Error(), http.StatusConflict)
+			return
+		}
 		JSONError(w, "Registration Failed: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -154,15 +158,10 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	updates := make(map[string]interface{})
-	if req.FirstName != "" {
-		updates["first_name"] = req.FirstName
-	}
-	if req.LastName != "" {
-		updates["last_name"] = req.LastName
-	}
-	if req.Email != "" {
-		updates["email"] = req.Email
-	}
+	updates["first_name"] = req.FirstName
+	updates["last_name"] = req.LastName
+	updates["email"] = req.Email
+
 	if req.Mobile != "" {
 		updates["mobile"] = req.Mobile
 	}
@@ -171,6 +170,10 @@ func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.Service.UpdateProfile(meta.UserID, updates); err != nil {
+		if err == domain.ErrEmailTaken {
+			JSONError(w, err.Error(), http.StatusConflict)
+			return
+		}
 		JSONError(w, "Failed to update profile: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
