@@ -313,7 +313,7 @@ func (s *NoteService) CreateNote(note *domain.Note) error {
 		slog.Info("User key found in cache", "user_id", note.UserID)
 	}
 
-	if note.BodyText != "" {
+	if note.BodyText != "" && !note.IsBinary {
 		// Save plaintext for FTS
 		note.PlaintextBody = note.BodyText
 

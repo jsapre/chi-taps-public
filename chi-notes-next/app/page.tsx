@@ -1,0 +1,112 @@
+"use client";
+
+import { useState } from "react";
+import Sidebar from "@/components/Sidebar";
+import Editor from "@/components/Editor";
+import { Note } from "@/lib/types";
+import { api } from "@/lib/api";
+
+export default function Home() {
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
+  const [selectedNote, setSelectedNote] = useState<Note | null>(null);
+
+  const handleSelectFolder = (id: string | null) => {
+    setSelectedFolderId(id);
+    setSelectedNote(null); // Clear note selection on folder change
+  };
+
+  const handleNewNote = () => {
+    if (!selectedFolderId) {
+      alert("Please select a folder first.");
+      return;
+    }
+    const newNote: Note = {
+      id: `new-${Date.now()}`, // Temp ID
+      title: "",
+      body_text: "",
+      folder_id: selectedFolderId,
+      user_id: "", // filled by backend or ignored
+      is_binary: false,
+      created_at: new Date().toISOString()
+    };
+    setSelectedNote(newNote);
+  };
+
+  const handleNoteSaved = (savedNote: Note) => {
+    setSelectedNote(savedNote);
+    // We need to trigger Sidebar refresh? 
+    // Ideally Sidebar should lift state too, but for MVP let's force refresh via a key or ref?
+    // Or better: Sidebar should depend on selectedNote to update its list? 
+    // Actually, Sidebar fetches its own notes. 
+    // Let's pass a refresh trigger to sidebar.
+    setRefreshKey(prev => prev + 1);
+  };
+
+  const handleNoteDeleted = (id: string) => {
+    setSelectedNote(null);
+    setRefreshKey(prev => prev + 1);
+  };
+
+  const handleCreateFolder = async (name: string) => {
+    await api.post('/folders', { name });
+  };
+
+  const handleDeleteFolder = async (id: string) => {
+    await api.del(`/folders/${id}`);
+  };
+
+  const handleRenameFolder = async (id: string, name: string) => {
+    await api.patch(`/folders/${id}`, { name });
+  };
+
+  const handleBulkDelete = async (ids: string[]) => {
+    await api.post('/notes/bulk-delete', { note_ids: ids });
+    setRefreshKey(prev => prev + 1);
+  }
+
+  const handleMoveNotes = async (noteIds: string[], folderId: string) => {
+    await api.post('/notes/move', { note_ids: noteIds, folder_id: folderId });
+    setRefreshKey(prev => prev + 1);
+  }
+
+  const handleUpload = async (file: File) => {
+    if (!selectedFolderId) {
+      alert('Please select a target folder first.');
+      return;
+    }
+    try {
+      const newNote = await api.upload<Note>('/notes', file, { folder_id: selectedFolderId });
+      setSelectedNote(newNote);
+      setRefreshKey(prev => prev + 1);
+    } catch (e: any) {
+      alert("Upload failed: " + e.message);
+    }
+  };
+
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  return (
+    <div className="flex h-screen bg-[#f1f1f1] overflow-hidden">
+      <Sidebar
+        refreshTrigger={refreshKey}
+        selectedFolderId={selectedFolderId}
+        selectedNoteId={selectedNote?.id || null}
+        onSelectFolder={handleSelectFolder}
+        onSelectNote={setSelectedNote}
+        onNewNote={handleNewNote}
+        onUpload={handleUpload}
+        onCreateFolder={handleCreateFolder}
+        onDeleteFolder={handleDeleteFolder}
+        onRenameFolder={handleRenameFolder}
+        onBulkDelete={handleBulkDelete}
+        onMoveNotes={handleMoveNotes}
+      />
+      <Editor
+        note={selectedNote}
+        folderId={selectedFolderId}
+        onSave={handleNoteSaved}
+        onDelete={handleNoteDeleted}
+      />
+    </div>
+  );
+}

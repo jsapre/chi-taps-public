@@ -112,9 +112,11 @@ func main() {
 	notesMux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			switch r.URL.Path {
-			case "/notes", "/notes/":
+			switch {
+			case r.URL.Path == "/notes" || r.URL.Path == "/notes/":
 				noteHandler.GetNotes(w, r)
+			case strings.HasSuffix(r.URL.Path, "/download"):
+				noteHandler.DownloadNote(w, r)
 			default:
 				noteHandler.GetNote(w, r)
 			}

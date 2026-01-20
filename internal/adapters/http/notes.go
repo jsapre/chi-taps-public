@@ -37,7 +37,7 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 		n.Title = r.FormValue("title")
 		n.FolderID = r.FormValue("folder_id")
 		meta.FolderID = n.FolderID
-		n.IsBinary = r.FormValue("is_binary") == "true"
+		n.IsBinary = true // Implicitly true for file uploads
 
 		file, header, err := r.FormFile("file")
 		if err != nil {

@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: var(--primary);
+  --color-light-bg: var(--light-bg);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-text-light: var(--text-light);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+}
+
+:root {
+  --primary: #193daa;
+  --light-bg: #f5f5f5;
+  --white: #ffffff;
+  --border: #e0e0e0;
+  --text: #333333;
+  --text-light: #4c4c82;
+  --hover: #f0f0f0;
+  --selected: #e8dff5;
+}
+
+/* Custom Utilities if needed later */
+@utility container {
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
