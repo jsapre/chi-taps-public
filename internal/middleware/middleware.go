@@ -77,20 +77,19 @@ func Logger(next http.Handler) http.Handler {
 
 		// log only the fields of meta that are not empty
 		var fields []any
-		fields = append(fields, "req_id", reqID)
 		fields = append(fields, "status", rec.status)
 		fields = appendOnlyIfNotEmpty(fields, "op", string(meta.Op))
+		fields = appendOnlyIfNotEmpty(fields, "method", r.Method)
 		fields = append(fields, "duration_ms", time.Since(start).Milliseconds())
 		fields = appendOnlyIfNotEmpty(fields, "usr_id", meta.UserID)
-		fields = appendOnlyIfNotEmpty(fields, "method", r.Method)
 		fields = appendOnlyIfNotEmpty(fields, "path", r.URL.Path)
 		fields = appendOnlyIfNotEmpty(fields, "query", r.URL.Query().Get("q"))
 		fields = appendOnlyIfNotEmpty(fields, "keyword", r.URL.Query().Get("keyword"))
 		fields = appendOnlyIfNotEmpty(fields, "folder_id", meta.FolderID)
 		fields = appendOnlyIfNotEmpty(fields, "note_id", meta.NoteID)
+		fields = append(fields, "req_id", reqID)
 		fields = appendOnlyIfNotEmpty(fields, "client_ip", r.RemoteAddr)
 		fields = appendOnlyIfNotEmpty(fields, "user_agent", r.UserAgent())
-		fields = append(fields, "log_type", "access")
 		slog.Info("Request", fields...)
 	})
 }

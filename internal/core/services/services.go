@@ -313,8 +313,13 @@ func (s *NoteService) CreateNote(note *domain.Note) error {
 		slog.Info("User key found in cache", "user_id", note.UserID)
 	}
 
-	if note.BodyText != "" && !note.IsBinary {
-		// Save plaintext for FTS
+	// For binary notes, ensure no text encryption happens
+	if note.IsBinary {
+		note.BodyText = ""
+		note.BodyTextEnc = nil
+		note.PlaintextBody = ""
+	} else if note.BodyText != "" {
+		// Save plaintext for FTS (only for non-binary notes)
 		note.PlaintextBody = note.BodyText
 
 		encryptedBody, err := auth.Encrypt([]byte(note.BodyText), userKey)
@@ -323,6 +328,7 @@ func (s *NoteService) CreateNote(note *domain.Note) error {
 		}
 		note.BodyTextEnc = encryptedBody
 	}
+
 	if len(note.BodyBinary) > 0 {
 		encryptedBinary, err := auth.Encrypt(note.BodyBinary, userKey)
 		if err != nil {

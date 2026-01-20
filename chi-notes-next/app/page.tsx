@@ -65,8 +65,14 @@ export default function Home() {
   }
 
   const handleMoveNotes = async (noteIds: string[], folderId: string) => {
-    await api.post('/notes/move', { note_ids: noteIds, folder_id: folderId });
-    setRefreshKey(prev => prev + 1);
+    try {
+      await api.post('/notes/move', { note_ids: noteIds, dest_folder_id: folderId });
+      setRefreshKey(prev => prev + 1);
+      // Clear selection after successful move
+      setSelectedNote(null);
+    } catch (e: any) {
+      alert("Move failed: " + e.message);
+    }
   }
 
   const handleUpload = async (file: File) => {

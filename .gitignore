@@ -3,6 +3,7 @@ main
 bin/
 /client
 server
+goweb
 dist/
 build/
 release*

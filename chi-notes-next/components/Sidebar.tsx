@@ -113,16 +113,18 @@ export default function Sidebar({
         );
     };
 
+    const [showMoveModal, setShowMoveModal] = useState(false);
+    const [selectedDestFolder, setSelectedDestFolder] = useState("");
+
     const handleBulkMove = async () => {
-        const folderName = prompt("Enter destination folder name:");
-        if (!folderName) return;
-        const targetFolder = folders.find(f => f.name.toLowerCase() === folderName.toLowerCase());
-        if (!targetFolder) {
-            alert("Folder not found!");
+        if (!selectedDestFolder) {
+            alert("Please select a destination folder");
             return;
         }
-        await onMoveNotes(selectedNoteIds, targetFolder.id);
+        await onMoveNotes(selectedNoteIds, selectedDestFolder);
         setSelectedNoteIds([]);
+        setShowMoveModal(false);
+        setSelectedDestFolder("");
     };
 
     const handleBulkDelete = async () => {
@@ -132,16 +134,27 @@ export default function Sidebar({
         }
     };
 
+    const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
+    const [keywordSearch, setKeywordSearch] = useState("");
+    const [startDate, setStartDate] = useState("");
+    const [endDate, setEndDate] = useState("");
+
     const handleSearch = async () => {
-        if (!searchQuery.trim()) {
-            setNotes([]); // Or fetch all? 'All Notes' mode usually fetches all. 
-            // Better: reload current folder notes or all notes if no folder.
+        if (!searchQuery.trim() && !keywordSearch.trim() && !startDate && !endDate) {
+            // Clear search - reload current folder notes
             const endpoint = selectedFolderId ? `/notes?folder_id=${selectedFolderId}` : '/notes';
             api.get<Note[]>(endpoint).then(data => setNotes(data || [])).catch(console.error);
             return;
         }
         try {
-            const results = await api.get<Note[]>(`/search?q=${encodeURIComponent(searchQuery)}`);
+            // Build query params
+            const params = new URLSearchParams();
+            if (searchQuery.trim()) params.append('q', searchQuery);
+            if (keywordSearch.trim()) params.append('keyword', keywordSearch);
+            if (startDate) params.append('start_date', new Date(startDate).toISOString());
+            if (endDate) params.append('end_date', new Date(endDate).toISOString());
+
+            const results = await api.get<Note[]>(`/notes?${params.toString()}`);
             const sorted = (results || []).sort((a, b) => {
                 const dA = new Date(a.updated_at || a.created_at || 0);
                 const dB = new Date(b.updated_at || b.created_at || 0);
@@ -151,6 +164,15 @@ export default function Sidebar({
         } catch (err) {
             console.error(err);
         }
+    };
+
+    const clearSearch = () => {
+        setSearchQuery("");
+        setKeywordSearch("");
+        setStartDate("");
+        setEndDate("");
+        setShowAdvancedSearch(false);
+        handleSearch();
     };
 
     return (
@@ -230,7 +252,7 @@ export default function Sidebar({
                             <span className="text-sm font-semibold text-[var(--primary)]">{selectedNoteIds.length} Selected</span>
                             <div className="flex gap-2">
                                 <button
-                                    onClick={(e) => { e.stopPropagation(); handleBulkMove(); }}
+                                    onClick={(e) => { e.stopPropagation(); setShowMoveModal(true); }}
                                     className="p-1 px-2 text-xs bg-[var(--primary)] text-white rounded hover:opacity-90"
                                 >
                                     Move
@@ -251,32 +273,70 @@ export default function Sidebar({
                         </div>
                     ) : (
                         <>
-                            <div className="flex gap-2 relative">
-                                <input
-                                    value={searchQuery}
-                                    onChange={e => setSearchQuery(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-                                    placeholder="Full Text Search..."
-                                    className="pl-8 pr-8 py-1 text-sm border rounded w-[160px] focus:w-[200px] transition-all outline-none focus:border-[var(--primary)]"
-                                />
-                                <Search size={14} className="absolute left-2 top-2 text-gray-400" />
-                                {searchQuery && (
-                                    <button
-                                        onClick={() => { setSearchQuery(""); handleSearch(); }}
-                                        className="absolute right-8 top-1.5 text-gray-400 hover:text-gray-600"
-                                    >
-                                        <span className="text-xs">✕</span>
-                                    </button>
+                            <div className="flex flex-col gap-2 w-full">
+                                <div className="flex gap-2 relative">
+                                    <input
+                                        value={searchQuery}
+                                        onChange={e => setSearchQuery(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+                                        placeholder="Full Text Search..."
+                                        className="pl-8 pr-8 py-1 text-sm border rounded flex-1 focus:border-[var(--primary)] outline-none"
+                                    />
+                                    <Search size={14} className="absolute left-2 top-2 text-gray-400" />
+                                    {(searchQuery || keywordSearch || startDate || endDate) && (
+                                        <button
+                                            onClick={clearSearch}
+                                            className="absolute right-2 top-1.5 text-gray-400 hover:text-gray-600"
+                                        >
+                                            <span className="text-xs">✕</span>
+                                        </button>
+                                    )}
+                                </div>
+
+                                {showAdvancedSearch && (
+                                    <div className="flex flex-col gap-2 p-2 bg-gray-50 rounded border">
+                                        <input
+                                            value={keywordSearch}
+                                            onChange={e => setKeywordSearch(e.target.value)}
+                                            placeholder="Keywords..."
+                                            className="px-2 py-1 text-xs border rounded"
+                                        />
+                                        <div className="flex gap-1">
+                                            <input
+                                                type="date"
+                                                value={startDate}
+                                                onChange={e => setStartDate(e.target.value)}
+                                                className="flex-1 px-2 py-1 text-xs border rounded"
+                                                placeholder="Start Date"
+                                            />
+                                            <input
+                                                type="date"
+                                                value={endDate}
+                                                onChange={e => setEndDate(e.target.value)}
+                                                className="flex-1 px-2 py-1 text-xs border rounded"
+                                                placeholder="End Date"
+                                            />
+                                        </div>
+                                    </div>
                                 )}
+                            </div>
+
+                            {/* Action Buttons - All in one row */}
+                            <div className="flex gap-2 items-center">
+                                <button
+                                    onClick={() => setShowAdvancedSearch(!showAdvancedSearch)}
+                                    className="p-1 text-xs hover:bg-gray-100 rounded text-gray-600 border"
+                                    title="Advanced Search"
+                                >
+                                    {showAdvancedSearch ? "−" : "+"}
+                                </button>
                                 <button
                                     onClick={handleSearch}
-                                    className="p-1 px-2 text-xs bg-gray-100 hover:bg-gray-200 border rounded text-gray-600"
-                                    title="Search Content & Keywords"
+                                    className="p-1 px-3 text-xs bg-[var(--primary)] text-white rounded hover:opacity-90"
                                 >
-                                    <Search size={14} />
+                                    Search
                                 </button>
-                            </div>
-                            <div className="flex gap-2">
+                                <div className="flex-1"></div>
                                 <input
                                     type="file"
                                     ref={fileInputRef}
@@ -284,7 +344,7 @@ export default function Sidebar({
                                     onChange={async (e) => {
                                         if (e.target.files?.[0]) {
                                             await onUpload(e.target.files[0]);
-                                            e.target.value = ''; // Reset
+                                            e.target.value = '';
                                         }
                                     }}
                                 />
@@ -336,9 +396,47 @@ export default function Sidebar({
                         <div className="p-8 text-center text-gray-400 text-sm">No notes found</div>
                     )}
                 </ul>
-            </aside>
+            </aside >
+
+            {/* Move Notes Modal */}
+            {
+                showMoveModal && (
+                    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
+                        <div className="bg-white p-6 rounded-lg shadow-xl w-[400px] max-w-[90%]">
+                            <h3 className="text-lg font-bold mb-4">Move {selectedNoteIds.length} Note(s)</h3>
+                            <label className="block text-sm font-semibold text-gray-600 mb-2">
+                                Select Destination Folder:
+                            </label>
+                            <select
+                                value={selectedDestFolder}
+                                onChange={e => setSelectedDestFolder(e.target.value)}
+                                className="w-full border rounded p-2 mb-4"
+                            >
+                                <option value="">-- Select Folder --</option>
+                                {folders.filter(f => f.id !== selectedFolderId).map(folder => (
+                                    <option key={folder.id} value={folder.id}>{folder.name}</option>
+                                ))}
+                            </select>
+                            <div className="flex gap-2 justify-end">
+                                <button
+                                    onClick={() => { setShowMoveModal(false); setSelectedDestFolder(""); }}
+                                    className="px-4 py-2 border rounded text-gray-600 hover:bg-gray-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleBulkMove}
+                                    className="px-4 py-2 bg-[var(--primary)] text-white rounded hover:opacity-90"
+                                >
+                                    Move
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )
+            }
 
             <ProfileModal isOpen={showProfile} onClose={() => setShowProfile(false)} />
-        </div>
+        </div >
     );
 }

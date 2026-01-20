@@ -28,21 +28,23 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     const [newPassword, setNewPassword] = useState("");
 
     useEffect(() => {
-        if (user && isOpen) {
-            setFirstName(user.first_name || "");
-            setLastName(user.last_name || "");
-            setEmail(user.email || "");
-            // Mobile and DOB might not be in the base User type if we didn't add them yet, 
-            // but api.get('/profile') returns full user object.
-            // Let's cast user to any for extended props or update User type later.
-            const u = user as any;
-            setMobile(u.mobile || "");
-            setDob(u.dob || "");
-
-            setMessage("");
-            setError("");
+        if (isOpen) {
+            // Fetch fresh profile data from API
+            api.get<any>('/profile')
+                .then(profileData => {
+                    setFirstName(profileData.first_name || "");
+                    setLastName(profileData.last_name || "");
+                    setEmail(profileData.email || "");
+                    setMobile(profileData.mobile || "");
+                    setDob(profileData.dob || "");
+                    setMessage("");
+                    setError("");
+                })
+                .catch(err => {
+                    setError("Failed to load profile: " + err.message);
+                });
         }
-    }, [user, isOpen]);
+    }, [isOpen]);
 
     if (!isOpen || !user) return null;
 

@@ -61,9 +61,7 @@ func initLogger(cfg config.Config) {
 		},
 	})
 
-	logger := slog.New(handler).With(
-		"app", "chi-notes",
-	)
+	logger := slog.New(handler).With()
 	slog.SetDefault(logger)
 }
 

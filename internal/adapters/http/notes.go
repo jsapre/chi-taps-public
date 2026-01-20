@@ -66,11 +66,11 @@ func (h *NoteHandler) CreateNote(w http.ResponseWriter, r *http.Request) {
 	}
 
 	n.UserID = meta.UserID
-	// Service handles ID/Time generation if not provided, but we can trust creation there.
 
-	// We used CreateFull in service or just Create. Service has CreateFull helper.
-	// But let's use the core port interface.
-	// NoteService interface has CreateNote(note).
+	// For binary notes, ensure BodyText is empty to prevent encryption
+	if n.IsBinary {
+		n.BodyText = ""
+	}
 
 	if err := h.Service.CreateNote(&n); err != nil {
 		JSONError(w, "Create Failed: "+err.Error(), http.StatusInternalServerError)
