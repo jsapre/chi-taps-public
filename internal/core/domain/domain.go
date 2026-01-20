@@ -60,6 +60,7 @@ type Note struct {
 	IsBinary      bool      `json:"is_binary"`
 	Keywords      string    `json:"keywords"`
 	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type SearchParams struct {

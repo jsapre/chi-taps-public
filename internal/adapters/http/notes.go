@@ -200,7 +200,20 @@ func (h *NoteHandler) UpdateNote(w http.ResponseWriter, r *http.Request) {
 		JSONError(w, "Update Failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+
+	// Fetch the updated note to return it
+	updatedNote, err := h.Service.Get(meta.UserID, noteID)
+	if err != nil {
+		// Update succeeded but fetch failed. Return 200 OK but log error, or just empty body?
+		// Frontend expects body. Let's error if we can't get it, or just return OK and let frontend handle empty (but frontend code expects JSON).
+		// Better to return 500 if we can't fetch it, effectively.
+		slog.Error("Failed to fetch updated note", "error", err)
+		JSONError(w, "Update succeeded but failed to fetch result", http.StatusInternalServerError)
+		return
+	}
+
 	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(updatedNote)
 }
 
 type MoveNotesRequest struct {

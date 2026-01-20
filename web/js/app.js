@@ -4,8 +4,11 @@ let currentFolderID = null;
 let currentNoteID = null;
 let saveTimeout = null;
 let isDirty = false;
+let isNewNote = false;
+let pendingFile = null;
 let regHumanVerified = false;
 let loginHumanVerified = false;
+let allNotes = []; // Local cache for currently viewed notes
 const originalFetch = window.fetch;
 window.fetch = async (...args) => {
     try {
@@ -72,8 +75,14 @@ function logout() {
     // Clear UI state
     app.folderList.innerHTML = '';
     app.noteList.innerHTML = '';
+    allNotes = [];
     app.editorContent.classList.add('hidden');
     app.editorEmpty.classList.remove('hidden');
+
+    document.getElementById('login-human').checked = false;
+    document.getElementById('reg-human').checked = false;
+    loginHumanVerified = false;
+    regHumanVerified = false;
 
     checkAuth();
 }
@@ -347,14 +356,34 @@ async function loadNotes(folderID, searchParams = {}) {
         console.error("Load Notes Failed", res.status);
         return;
     }
-    const notes = await res.json();
+    allNotes = await res.json() || [];
+    // Ensure sorting is correct even if API is off
+    sortNotes(allNotes);
     selectedNoteIDs.clear();
     updateBulkButtonsVisibility();
-    renderNotes(notes || []);
+    renderNotes(allNotes);
 }
 
 function renderNotes(notes) {
     app.noteList.innerHTML = '';
+
+    // Add placeholder if creating a new note
+    if (isNewNote) {
+        const li = document.createElement('li');
+        li.classList.add('note-li', 'active', 'draft');
+        li.dataset.id = 'new';
+        const title = app.noteTitle ? app.noteTitle.value : 'New Note';
+        const icon = pendingFile ? '📎 ' : '';
+        li.innerHTML = `
+            <div class="note-item-content">
+                <input type="checkbox" disabled class="note-checkbox">
+                <span class="title" title="${title}">${icon}* ${title}</span>
+                <span class="date">Draft</span>
+            </div>
+        `;
+        app.noteList.appendChild(li);
+    }
+
     notes.forEach(n => {
         const li = document.createElement('li');
         li.dataset.id = n.id;
@@ -364,13 +393,14 @@ function renderNotes(notes) {
         const icon = n.is_binary ? '📎 ' : '';
         const fullTitle = n.title || 'Untitled';
         const displayTitle = fullTitle.length > 40 ? fullTitle.substring(0, 40) + '...' : fullTitle;
-        const date = new Date(n.created_at).toLocaleDateString([], { month: '2-digit', day: '2-digit', year: 'numeric' });
+        const dateStr = n.updated_at || n.created_at;
+        const date = new Date(dateStr).toLocaleDateString([], { month: '2-digit', day: '2-digit', year: 'numeric' });
 
         li.innerHTML = `
             <div class="note-item-content">
                 <input type="checkbox" class="note-checkbox" data-id="${n.id}">
                 <span class="title" title="${fullTitle}">${icon}${displayTitle}</span>
-                <span class="date">${date}</span>
+                <span class="date" title="Updated: ${new Date(dateStr).toLocaleString()}">${date}</span>
             </div>
         `;
 
@@ -514,37 +544,41 @@ async function selectNote(listNote) {
     }
 
     app.noteKeywords.value = note.keywords || '';
-    app.noteDate.innerText = new Date(note.created_at).toLocaleString();
+    const dateStr = note.updated_at || note.created_at;
+    app.noteDate.innerText = dateStr ? new Date(dateStr).toLocaleString() : 'New Note';
     isDirty = false;
+    isNewNote = false;
+    pendingFile = null;
     app.saveStatus.innerText = "Saved";
 }
 
 async function createNote() {
     if (!currentFolderID) return alert("Select a folder first");
 
-    const res = await fetch(`${API_BASE}/notes`, {
-        method: 'POST',
-        body: JSON.stringify({
-            title: 'New Note',
-            body_text: '',
-            folder_id: currentFolderID,
-            // user_id handled by backend
-        }),
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        }
-    });
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.message || "Failed to create note");
-        return;
-    }
-    const note = await res.json();
-    // reload notes and select
-    await loadNotes(currentFolderID);
-    selectNote(note); // Note: loadNotes might async replace the list, need to sync better if strict
-    // but for now good enough
+    if (!await checkUnsavedChanges()) return;
+
+    currentNoteID = 'new';
+    isNewNote = true;
+    pendingFile = null;
+    isDirty = true;
+
+    renderEditorState();
+
+    app.noteTitle.value = 'New Note';
+    app.noteKeywords.value = '';
+    app.noteBody.value = '';
+    app.noteBody.classList.remove('hidden');
+    app.noteDate.innerText = 'Now (unsaved)';
+    app.saveStatus.innerText = "Unsaved changes";
+
+    const binView = document.getElementById('binary-viewer');
+    if (binView) binView.classList.add('hidden');
+
+    // Deselect from list
+    Array.from(app.noteList.children).forEach(li => li.classList.remove('active'));
+
+    // Re-render list to include the draft placeholder
+    loadNotes(currentFolderID);
 }
 
 function renderEditorState(note) {
@@ -561,43 +595,87 @@ function renderEditorState(note) {
 async function saveNote() {
     if (!currentNoteID) return;
 
-    // Allow saving binary notes (updates title/keywords)
-
     app.saveStatus.innerText = "Saving...";
 
-    const payload = {
-        title: app.noteTitle.value,
-        keywords: app.noteKeywords.value
-    };
-
-    // Only include body_text if not binary (binary viewer is hidden or non-existent)
-    const binView = document.getElementById('binary-viewer');
-    if (!binView || binView.classList.contains('hidden')) {
-        payload.body_text = app.noteBody.value;
-    }
-
+    let res;
     try {
-        const res = await fetch(`${API_BASE}/notes/${currentNoteID}`, {
-            method: 'PATCH',
-            body: JSON.stringify(payload),
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
+        if (isNewNote) {
+            if (pendingFile) {
+                // Multi-part create
+                const formData = new FormData();
+                formData.append('title', app.noteTitle.value);
+                formData.append('folder_id', currentFolderID);
+                formData.append('keywords', app.noteKeywords.value);
+                formData.append('is_binary', 'true');
+                formData.append('file', pendingFile);
+
+                res = await fetch(`${API_BASE}/notes`, {
+                    method: 'POST',
+                    body: formData,
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+            } else {
+                // JSON create
+                res = await fetch(`${API_BASE}/notes`, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        title: app.noteTitle.value,
+                        body_text: app.noteBody.value,
+                        keywords: app.noteKeywords.value,
+                        folder_id: currentFolderID
+                    }),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
             }
-        });
+        } else {
+            // Update existing
+            const payload = {
+                title: app.noteTitle.value,
+                keywords: app.noteKeywords.value
+            };
+            const binView = document.getElementById('binary-viewer');
+            if (!binView || binView.classList.contains('hidden')) {
+                payload.body_text = app.noteBody.value;
+            }
+
+            res = await fetch(`${API_BASE}/notes/${currentNoteID}`, {
+                method: 'PATCH',
+                body: JSON.stringify(payload),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+        }
+
         if (!res.ok) {
             const data = await res.json().catch(() => ({}));
             throw new Error(data.message || 'Failed to save');
         }
 
+        const savedNote = await res.json();
         isDirty = false;
+        isNewNote = false;
+        pendingFile = null;
+        currentNoteID = savedNote.id;
         app.saveStatus.innerText = "Saved";
 
-        // Update list preview
-        const li = Array.from(app.noteList.children).find(li => li.dataset.id === currentNoteID);
-        if (li) {
-            li.querySelector('.title').innerText = app.noteTitle.value || 'Untitled';
+        // Update local cache instead of full reload
+        const idx = allNotes.findIndex(n => n.id === savedNote.id);
+        if (idx !== -1) {
+            allNotes[idx] = savedNote;
+        } else {
+            allNotes.unshift(savedNote);
         }
+        // Sort by updated_at Desc
+        sortNotes(allNotes);
+
+        renderNotes(allNotes);
+        selectNote(savedNote);
+
     } catch (e) {
         app.saveStatus.innerText = "Error Saving";
         alert(e.message);
@@ -608,13 +686,15 @@ async function checkUnsavedChanges() {
     if (isDirty) {
         if (confirm("You have unsaved changes. Do you want to save them before moving?")) {
             await saveNote();
-            return true;
+            return !isDirty; // If save failed, isDirty is still true
         } else {
-            // User chose not to save. Should we allow moving?
-            // "Give warning when moving away from an edited note that is not saved"
-            // Usually if they say "Cancel", we stay. If they say "Discard", we move.
-            // Let's use a more standard confirm dialog.
-            return confirm("Discard unsaved changes?");
+            if (confirm("Discard unsaved changes?")) {
+                isDirty = false;
+                isNewNote = false;
+                pendingFile = null;
+                return true;
+            }
+            return false;
         }
     }
     return true;
@@ -624,6 +704,20 @@ function handleInput() {
     if (!currentNoteID) return;
     isDirty = true;
     app.saveStatus.innerText = "Unsaved changes";
+
+    if (isNewNote) {
+        // Sync draft title in sidebar
+        const draftLi = app.noteList.querySelector('.note-li.draft');
+        if (draftLi) {
+            const titleSpan = draftLi.querySelector('.title');
+            if (titleSpan) {
+                const title = app.noteTitle.value || 'New Note';
+                const icon = pendingFile ? '📎 ' : '';
+                titleSpan.innerText = `${icon}* ${title}`;
+                titleSpan.title = title;
+            }
+        }
+    }
 }
 
 async function deleteSelectedNotes() {
@@ -650,19 +744,12 @@ async function deleteSelectedNotes() {
         selectedNoteIDs.clear();
         updateBulkButtonsVisibility();
 
-        // Reload current view
-        if (currentFolderID) {
-            loadNotes(currentFolderID);
-        } else {
-            // Check if search results are displayed
-            const searchInput = document.getElementById('search-input');
-            if (searchInput && searchInput.value) {
-                document.getElementById('btn-search').click();
-            } else {
-                loadFolders();
-            }
-        }
+        // Update local cache
+        const idsToDelete = new Set(Array.from(selectedNoteIDs));
+        allNotes = allNotes.filter(n => !idsToDelete.has(n.id));
+
         currentNoteID = null;
+        renderNotes(allNotes);
         renderEditorState();
     } catch (e) {
         alert("Error deleting notes: " + e.message);
@@ -707,6 +794,8 @@ app.tabLogin.onclick = () => {
     app.tabLogin.classList.add('active');
     app.tabRegister.classList.remove('active');
     document.getElementById('auth-error').innerText = '';
+    document.getElementById('login-human').checked = false;
+    loginHumanVerified = false;
 };
 app.tabRegister.onclick = () => {
     app.loginForm.style.display = 'none';
@@ -714,6 +803,8 @@ app.tabRegister.onclick = () => {
     app.tabRegister.classList.add('active');
     app.tabLogin.classList.remove('active');
     document.getElementById('auth-error').innerText = '';
+    document.getElementById('reg-human').checked = false;
+    regHumanVerified = false;
 };
 
 document.getElementById('btn-new-folder').onclick = createFolder;
@@ -725,37 +816,62 @@ if (app.btnUpload) {
         if (!file) return;
         if (!currentFolderID) return alert("Select a folder first");
 
-        const formData = new FormData();
-        formData.append('title', file.name);
-        formData.append('folder_id', currentFolderID);
-        formData.append('is_binary', 'true');
-        formData.append('file', file);
+        if (!await checkUnsavedChanges()) return;
 
-        try {
-            const res = await fetch(`${API_BASE}/notes`, {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-            if (!res.ok) throw new Error("Upload failed");
-            loadNotes(currentFolderID);
-            app.fileInput.value = ''; // Reset
-        } catch (err) {
-            alert(err.message);
+        // UI-only binary note state
+        currentNoteID = 'new';
+        isNewNote = true;
+        pendingFile = file;
+        isDirty = true;
+
+        renderEditorState();
+
+        app.noteTitle.value = file.name;
+        app.noteKeywords.value = '';
+        app.noteBody.classList.add('hidden');
+        app.noteDate.innerText = 'Binary Upload Pending';
+        app.saveStatus.innerText = "Unsaved changes";
+
+        let binView = document.getElementById('binary-viewer');
+        if (!binView) {
+            const div = document.createElement('div');
+            div.id = 'binary-viewer';
+            div.style.padding = '20px';
+            div.style.textAlign = 'center';
+            app.editorContent.querySelector('.editor-header').after(div);
+            binView = div;
         }
+        binView.classList.remove('hidden');
+        binView.innerHTML = `<p>Upload pending: <strong>${file.name}</strong> (${(file.size / 1024).toFixed(1)} KB)</p><p style="color: #666; font-size: 0.8rem;">Click [Save] to create note and upload file.</p>`;
+
+        app.fileInput.value = ''; // Reset
+        Array.from(app.noteList.children).forEach(li => li.classList.remove('active'));
+
+        // Re-render list to show binary draft
+        loadNotes(currentFolderID);
     };
 }
 
 document.getElementById('btn-delete-note').onclick = async () => {
+    if (isNewNote) {
+        if (!confirm("Discard this new note?")) return;
+        currentNoteID = null;
+        isNewNote = false;
+        pendingFile = null;
+        renderEditorState();
+        return;
+    }
+
     if (!confirm("Delete note?")) return;
     await fetch(`${API_BASE}/notes/${currentNoteID}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
     });
+
+    // Update local cache
+    allNotes = allNotes.filter(n => n.id !== currentNoteID);
     currentNoteID = null;
-    loadNotes(currentFolderID);
+    renderNotes(allNotes);
     renderEditorState();
 };
 
@@ -902,6 +1018,16 @@ async function saveProfile() {
         msg.innerText = e.message;
         msg.style.color = 'red';
     }
+}
+
+function sortNotes(notes) {
+    notes.sort((a, b) => {
+        const dA = new Date(a.updated_at || a.created_at);
+        const dB = new Date(b.updated_at || b.created_at);
+        const timeA = isNaN(dA.getTime()) ? 0 : dA.getTime();
+        const timeB = isNaN(dB.getTime()) ? 0 : dB.getTime();
+        return timeB - timeA;
+    });
 }
 
 app.btnProfile.onclick = openProfileModal;

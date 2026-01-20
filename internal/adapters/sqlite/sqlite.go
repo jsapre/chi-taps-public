@@ -82,7 +82,8 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 		// _synchronous=NORMAL: Faster commits in WAL mode (safe for application crashes)
 		// _journal_size_limit=67108864: Limit WAL size to 64MB when idle
 		// _cache_size=-2000: Cache 2000 pages (~8MB per shard)
-		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_journal_size_limit=67108864&_cache_size=-2000&_busy_timeout=5000", path)
+		// _foreign_keys=on: Ensure FK constraints are enforced on every connection
+		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_journal_size_limit=67108864&_cache_size=-2000&_busy_timeout=5000&_foreign_keys=on", path)
 		db, err := sql.Open("sqlite3", dsn)
 		if err != nil {
 			return nil, fmt.Errorf("failed to open db %s: %w", path, err)
@@ -177,7 +178,8 @@ func (a *Adapter) initSchema() error {
 		user_id TEXT NOT NULL,
 		name TEXT NOT NULL,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		UNIQUE(user_id, name)
+		UNIQUE(user_id, name),
+		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
 
 	CREATE TABLE IF NOT EXISTS notes (
@@ -191,7 +193,9 @@ func (a *Adapter) initSchema() error {
 		is_binary BOOLEAN DEFAULT 0,
 		keywords TEXT,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		FOREIGN KEY(folder_id) REFERENCES folders(id) ON DELETE CASCADE
+		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY(folder_id) REFERENCES folders(id) ON DELETE CASCADE,
+		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
 
 	CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body_text, keywords, content="");
@@ -218,6 +222,7 @@ func (a *Adapter) initSchema() error {
 	migrationUserAuthStateMobileVerified := `ALTER TABLE user_auth_state ADD COLUMN mobile_verified BOOLEAN DEFAULT 0`
 	migrationRenameBodyText := `ALTER TABLE notes RENAME COLUMN body_text TO body_text_enc`
 	migrationRenameBodyBinary := `ALTER TABLE notes RENAME COLUMN body_binary TO body_binary_enc`
+	migrationNotesUpdatedAt := `ALTER TABLE notes ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
 
 	// Migration to move password_hash to user_auth_state if it exists in users table
 	migrationMovePassword := `
@@ -264,6 +269,7 @@ func (a *Adapter) initSchema() error {
 		// Rename columns for encryption refactor
 		_, _ = shard.ReadDB.Exec(migrationRenameBodyText)
 		_, _ = shard.ReadDB.Exec(migrationRenameBodyBinary)
+		_, _ = shard.ReadDB.Exec(migrationNotesUpdatedAt)
 
 		// Move password hash and drop column (if supported/needed)
 		if _, err := shard.ReadDB.Exec(migrationMovePassword); err == nil {
@@ -553,8 +559,8 @@ func (a *Adapter) CreateNote(note *domain.Note) error {
 		}
 		defer tx.Rollback()
 
-		query := `INSERT INTO notes (id, folder_id, user_id, title, body_text_enc, body_binary_enc, mime_type, is_binary, keywords, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-		res, err := tx.Exec(query, note.ID, note.FolderID, note.UserID, note.Title, note.BodyTextEnc, note.BodyBinaryEnc, note.MimeType, note.IsBinary, note.Keywords, note.CreatedAt)
+		query := `INSERT INTO notes (id, folder_id, user_id, title, body_text_enc, body_binary_enc, mime_type, is_binary, keywords, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		res, err := tx.Exec(query, note.ID, note.FolderID, note.UserID, note.Title, note.BodyTextEnc, note.BodyBinaryEnc, note.MimeType, note.IsBinary, note.Keywords, note.CreatedAt, note.CreatedAt)
 		if err != nil {
 			return err
 		}
@@ -751,6 +757,11 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 			if _, err := tx.Exec(query, args...); err != nil {
 				return err
 			}
+
+			// Also update updated_at on the main table
+			if _, err := tx.Exec("UPDATE notes SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?", noteID, userID); err != nil {
+				return err
+			}
 		}
 
 		// 3. Update FTS table (Contentless update: delete old, insert new)
@@ -825,10 +836,10 @@ func (a *Adapter) Delete(userID, noteID string) error {
 // Get retrieves a single note by ID.
 func (a *Adapter) Get(userID, noteID string) (*domain.Note, error) {
 	shard := a.GetShard(userID)
-	row := shard.ReadDB.QueryRow("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), body_text_enc, body_binary_enc, COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
+	row := shard.ReadDB.QueryRow("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), body_text_enc, body_binary_enc, COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at, updated_at FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
 
 	var n domain.Note
-	err := row.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.BodyTextEnc, &n.BodyBinaryEnc, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt)
+	err := row.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.BodyTextEnc, &n.BodyBinaryEnc, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt, &n.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil // Return nil if not found
@@ -841,7 +852,7 @@ func (a *Adapter) Get(userID, noteID string) (*domain.Note, error) {
 // GetByFolder retrieves all notes in a specific folder for a user.
 func (a *Adapter) GetByFolder(userID, folderID string) ([]*domain.Note, error) {
 	shard := a.GetShard(userID)
-	rows, err := shard.ReadDB.Query("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE folder_id = ? AND user_id = ?", folderID, userID)
+	rows, err := shard.ReadDB.Query("SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at, updated_at FROM notes WHERE folder_id = ? AND user_id = ? ORDER BY updated_at DESC", folderID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -850,7 +861,7 @@ func (a *Adapter) GetByFolder(userID, folderID string) ([]*domain.Note, error) {
 	var notes []*domain.Note
 	for rows.Next() {
 		var n domain.Note
-		if err := rows.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt, &n.UpdatedAt); err != nil {
 			return nil, err
 		}
 		notes = append(notes, &n)
@@ -871,26 +882,28 @@ func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
 
 	if params.Query != "" {
 		// FTS + basic filtering
-		query := `SELECT n.id, COALESCE(n.folder_id, ''), n.user_id, COALESCE(n.title, ''), COALESCE(n.mime_type, ''), n.is_binary, COALESCE(n.keywords, ''), n.created_at 
+		query := `SELECT n.id, COALESCE(n.folder_id, ''), n.user_id, COALESCE(n.title, ''), COALESCE(n.mime_type, ''), n.is_binary, COALESCE(n.keywords, ''), n.created_at, n.updated_at 
 				  FROM notes n 
 				  JOIN notes_fts f ON n.rowid = f.rowid 
 				  WHERE notes_fts MATCH ? AND n.user_id = ?`
 		args := []interface{}{params.Query, params.UserID}
 
 		if params.StartDate != nil {
-			query += " AND n.created_at >= ?"
+			query += " AND n.updated_at >= ?"
 			args = append(args, *params.StartDate)
 		}
 		if params.EndDate != nil {
-			query += " AND n.created_at <= ?"
+			query += " AND n.updated_at <= ?"
 			args = append(args, *params.EndDate)
 		}
+
+		query += " ORDER BY n.updated_at DESC"
 
 		slog.Debug("Executing FTS Search", "query", params.Query, "user_id", params.UserID)
 		rows, err = shard.ReadDB.Query(query, args...)
 	} else {
 		// Regular matching
-		query := `SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at FROM notes WHERE user_id = ?`
+		query := `SELECT id, COALESCE(folder_id, ''), user_id, COALESCE(title, ''), COALESCE(mime_type, ''), is_binary, COALESCE(keywords, ''), created_at, updated_at FROM notes WHERE user_id = ?`
 		args := []interface{}{params.UserID}
 
 		if params.Keyword != "" {
@@ -899,13 +912,15 @@ func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
 		}
 
 		if params.StartDate != nil {
-			query += " AND created_at >= ?"
+			query += " AND updated_at >= ?"
 			args = append(args, *params.StartDate)
 		}
 		if params.EndDate != nil {
-			query += " AND created_at <= ?"
+			query += " AND updated_at <= ?"
 			args = append(args, *params.EndDate)
 		}
+
+		query += " ORDER BY updated_at DESC"
 
 		rows, err = shard.ReadDB.Query(query, args...)
 	}
@@ -918,7 +933,7 @@ func (a *Adapter) Search(params domain.SearchParams) ([]*domain.Note, error) {
 	var results []*domain.Note
 	for rows.Next() {
 		var n domain.Note
-		if err := rows.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.FolderID, &n.UserID, &n.Title, &n.MimeType, &n.IsBinary, &n.Keywords, &n.CreatedAt, &n.UpdatedAt); err != nil {
 			return nil, err
 		}
 		results = append(results, &n)
