@@ -133,24 +133,22 @@ export default function AuthOverlay() {
                     </form>
                 ) : (
                     <form onSubmit={handleRegister} className="space-y-3">
-                        <div className="flex gap-2">
-                            <input
-                                type="text"
-                                placeholder="First Name"
-                                className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                                value={firstName}
-                                onChange={e => setFirstName(e.target.value)}
-                                required
-                            />
-                            <input
-                                type="text"
-                                placeholder="Last Name"
-                                className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                                value={lastName}
-                                onChange={e => setLastName(e.target.value)}
-                                required
-                            />
-                        </div>
+                        <input
+                            type="text"
+                            placeholder="First Name"
+                            className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                            value={firstName}
+                            onChange={e => setFirstName(e.target.value)}
+                            required
+                        />
+                        <input
+                            type="text"
+                            placeholder="Last Name"
+                            className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                            value={lastName}
+                            onChange={e => setLastName(e.target.value)}
+                            required
+                        />
                         <input
                             type="text"
                             placeholder="Username"

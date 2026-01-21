@@ -707,7 +707,6 @@ func (a *Adapter) BulkDelete(userID string, noteIDs []string) error {
 }
 
 // Update modifies an existing note in the repository.
-// Update modifies an existing note in the repository.
 func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) error {
 	shard := a.GetShard(userID)
 	return shard.Worker.ExecSync(func() error {
@@ -720,7 +719,9 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 		// 1. Fetch current state for FTS fields (BEFORE update) to do 'delete' correctly
 		var rowID int64
 		var oldTitle, oldKeywords string
-		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, '') FROM notes WHERE id = ? AND user_id = ?", noteID, userID).Scan(&rowID, &oldTitle, &oldKeywords)
+		var oldIsBinary bool = true
+		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, ''), is_binary FROM notes WHERE id = ? AND user_id = ?",
+			noteID, userID).Scan(&rowID, &oldTitle, &oldKeywords, &oldIsBinary)
 		if err != nil {
 			return err
 		}
@@ -743,6 +744,9 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 
 		for k, v := range updates {
 			if allowedFields[k] {
+				if oldIsBinary && k == "body_text_enc" {
+					continue // Don't update body_text_enc if is_binary is true
+				}
 				query += fmt.Sprintf("%s = ?, ", k)
 				args = append(args, v)
 				hasUpdates = true

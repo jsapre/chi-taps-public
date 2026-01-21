@@ -387,13 +387,41 @@ func (s *NoteService) Search(params domain.SearchParams) ([]*domain.Note, error)
 	return s.repo.Search(params)
 }
 
-// Update modifies an existing note.
-// Update modifies an existing note.
+// Update modifies an existing note with change detection.
 func (s *NoteService) Update(userID, noteID string, updates map[string]interface{}) error {
-	// Encryption Logic
+	// 1. Get current note to detect changes
+	current, err := s.Get(userID, noteID)
+	if err != nil || current == nil {
+		return errors.New("note not found")
+	}
+
+	// 2. Check what changed
+	titleChanged := false
+	if newTitle, ok := updates["title"].(string); ok && newTitle != current.Title {
+		titleChanged = true
+	}
+
+	keywordsChanged := false
+	if newKeywords, ok := updates["keywords"].(string); ok && newKeywords != current.Keywords {
+		keywordsChanged = true
+	}
+
+	bodyChanged := false
+	newBodyText := ""
+	if newBody, ok := updates["body_text"].(string); ok {
+		newBodyText = newBody
+		bodyChanged = newBody != current.BodyText
+	}
+
+	// 3. Skip if nothing changed
+	if !titleChanged && !keywordsChanged && !bodyChanged {
+		slog.Info("No changes detected, skipping update", "note_id", noteID)
+		return nil
+	}
+
+	// 4. Get encryption key if needed
 	userKey, ok := _UserSecreteCache[userID]
 	if !ok {
-		// Encryption
 		authData, err := s.userRepo.GetAuthState(userID)
 		if err != nil {
 			return err
@@ -401,16 +429,12 @@ func (s *NoteService) Update(userID, noteID string, updates map[string]interface
 		userSecret, _ := base64.StdEncoding.DecodeString(authData.EncryptionSecret)
 		userKey = auth.DeriveKey([]byte(s.masterKey), userSecret)
 		_UserSecreteCache[userID] = userKey
-	} else {
-		slog.Info("User key found in cache", "user_id", userID)
 	}
 
-	if v, ok := updates["body_text"]; ok {
-		text := v.(string)
-		// Store plaintext for FTS
-		updates["plaintext_body"] = text
-
-		encrypted, err := auth.Encrypt([]byte(text), userKey)
+	// 5. Encrypt body if it changed
+	if bodyChanged && !current.IsBinary {
+		updates["plaintext_body"] = newBodyText
+		encrypted, err := auth.Encrypt([]byte(newBodyText), userKey)
 		if err != nil {
 			return err
 		}
@@ -418,31 +442,14 @@ func (s *NoteService) Update(userID, noteID string, updates map[string]interface
 		delete(updates, "body_text")
 	}
 
-	// If we are updating title or keywords but NOT body_text, we must provide the existing plaintext body
-	// to the adapter so it can update the contentless FTS index correctly (delete old, insert new).
-	// Contentless FTS requires all columns for the insert.
-	// We check if body_text is missing but title/keywords are present.
-	_, hasBody := updates["body_text_enc"] // Check if we already encrypted it
-	_, hasTitle := updates["title"]
-	_, hasKeywords := updates["keywords"]
-
-	var oldPlaintextBody string
-	// Fetch current note to get old body for FTS deletion if we are updating FTS-sensitive fields
-	if hasTitle || hasKeywords || hasBody {
-		currentNote, err := s.Get(userID, noteID) // Get decrypts body
-		if err != nil {
-			return err
+	// 6. Provide old values for FTS update
+	if titleChanged || keywordsChanged || bodyChanged {
+		updates["old_plaintext_body"] = current.BodyText
+		updates["old_title"] = current.Title
+		updates["old_keywords"] = current.Keywords
+		if !bodyChanged {
+			updates["plaintext_body"] = current.BodyText
 		}
-		if currentNote != nil {
-			oldPlaintextBody = currentNote.BodyText
-			if !hasBody {
-				updates["plaintext_body"] = currentNote.BodyText
-			}
-		}
-	}
-
-	if oldPlaintextBody != "" {
-		updates["old_plaintext_body"] = oldPlaintextBody
 	}
 
 	return s.repo.Update(userID, noteID, updates)

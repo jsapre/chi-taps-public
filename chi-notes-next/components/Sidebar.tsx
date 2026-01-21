@@ -246,7 +246,7 @@ export default function Sidebar({
 
             {/* Notes Sidebar */}
             <aside className="w-[300px] bg-white border border-[var(--border)] flex flex-col m-[10px_10px_10px_0] rounded-lg shadow-sm">
-                <div className="p-4 border-b border-[var(--border)] flex justify-between items-center bg-gray-50/50">
+                <div className="p-4 border-b border-[var(--border)] flex flex-col gap-2 bg-gray-50/50">
                     {selectedNoteIds.length > 0 ? (
                         <div className="flex items-center justify-between w-full">
                             <span className="text-sm font-semibold text-[var(--primary)]">{selectedNoteIds.length} Selected</span>
@@ -273,53 +273,53 @@ export default function Sidebar({
                         </div>
                     ) : (
                         <>
-                            <div className="flex flex-col gap-2 w-full">
-                                <div className="flex gap-2 relative">
-                                    <input
-                                        value={searchQuery}
-                                        onChange={e => setSearchQuery(e.target.value)}
-                                        onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-                                        placeholder="Full Text Search..."
-                                        className="pl-8 pr-8 py-1 text-sm border rounded flex-1 focus:border-[var(--primary)] outline-none"
-                                    />
-                                    <Search size={14} className="absolute left-2 top-2 text-gray-400" />
-                                    {(searchQuery || keywordSearch || startDate || endDate) && (
-                                        <button
-                                            onClick={clearSearch}
-                                            className="absolute right-2 top-1.5 text-gray-400 hover:text-gray-600"
-                                        >
-                                            <span className="text-xs">✕</span>
-                                        </button>
-                                    )}
-                                </div>
-
-                                {showAdvancedSearch && (
-                                    <div className="flex flex-col gap-2 p-2 bg-gray-50 rounded border">
-                                        <input
-                                            value={keywordSearch}
-                                            onChange={e => setKeywordSearch(e.target.value)}
-                                            placeholder="Keywords..."
-                                            className="px-2 py-1 text-xs border rounded"
-                                        />
-                                        <div className="flex gap-1">
-                                            <input
-                                                type="date"
-                                                value={startDate}
-                                                onChange={e => setStartDate(e.target.value)}
-                                                className="flex-1 px-2 py-1 text-xs border rounded"
-                                                placeholder="Start Date"
-                                            />
-                                            <input
-                                                type="date"
-                                                value={endDate}
-                                                onChange={e => setEndDate(e.target.value)}
-                                                className="flex-1 px-2 py-1 text-xs border rounded"
-                                                placeholder="End Date"
-                                            />
-                                        </div>
-                                    </div>
+                            {/* Search Input */}
+                            <div className="flex gap-2 relative">
+                                <input
+                                    value={searchQuery}
+                                    onChange={e => setSearchQuery(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+                                    placeholder="Full Text Search..."
+                                    className="pl-8 pr-8 py-1 text-sm border rounded flex-1 focus:border-[var(--primary)] outline-none"
+                                />
+                                <Search size={14} className="absolute left-2 top-2 text-gray-400" />
+                                {(searchQuery || keywordSearch || startDate || endDate) && (
+                                    <button
+                                        onClick={clearSearch}
+                                        className="absolute right-2 top-1.5 text-gray-400 hover:text-gray-600"
+                                    >
+                                        <span className="text-xs">✕</span>
+                                    </button>
                                 )}
                             </div>
+
+                            {/* Advanced Search Filters */}
+                            {showAdvancedSearch && (
+                                <div className="flex flex-col gap-2 p-2 bg-gray-50 rounded border">
+                                    <input
+                                        value={keywordSearch}
+                                        onChange={e => setKeywordSearch(e.target.value)}
+                                        placeholder="Keywords..."
+                                        className="px-2 py-1 text-xs border rounded"
+                                    />
+                                    <div className="flex gap-1">
+                                        <input
+                                            type="date"
+                                            value={startDate}
+                                            onChange={e => setStartDate(e.target.value)}
+                                            className="flex-1 px-2 py-1 text-xs border rounded"
+                                            placeholder="Start Date"
+                                        />
+                                        <input
+                                            type="date"
+                                            value={endDate}
+                                            onChange={e => setEndDate(e.target.value)}
+                                            className="flex-1 px-2 py-1 text-xs border rounded"
+                                            placeholder="End Date"
+                                        />
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Action Buttons - All in one row */}
                             <div className="flex gap-2 items-center">
