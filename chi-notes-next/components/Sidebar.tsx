@@ -73,9 +73,13 @@ export default function Sidebar({
     const handleCreateFolder = async () => {
         const name = prompt("Enter folder name:");
         if (name) {
-            await onCreateFolder(name);
-            // Refresh folders
-            api.get<Folder[]>('/folders').then(data => setFolders(data || [])).catch(console.error);
+            try {
+                await onCreateFolder(name);
+                // Refresh folders
+                api.get<Folder[]>('/folders').then(data => setFolders(data || [])).catch(console.error);
+            } catch (e) {
+                // Error already shown by parent
+            }
         }
     };
 

@@ -17,13 +17,33 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
     const [keywords, setKeywords] = useState("");
     const [isDirty, setIsDirty] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
 
     // Sync state when note changes
     useEffect(() => {
         if (note) {
-            setTitle(note.title || "");
-            setBody(note.body_text || "");
-            setKeywords(note.keywords || "");
+            // If note doesn't have body_text (from list), fetch full note
+            if (!note.body_text && !note.is_binary && !note.id.startsWith('new-')) {
+                setIsLoading(true);
+                api.get<Note>(`/notes/${note.id}`)
+                    .then(fullNote => {
+                        setTitle(fullNote.title || "");
+                        setBody(fullNote.body_text || "");
+                        setKeywords(fullNote.keywords || "");
+                        setIsLoading(false);
+                    })
+                    .catch(err => {
+                        console.error("Failed to fetch note body:", err);
+                        setTitle(note.title || "");
+                        setBody("");
+                        setKeywords(note.keywords || "");
+                        setIsLoading(false);
+                    });
+            } else {
+                setTitle(note.title || "");
+                setBody(note.body_text || "");
+                setKeywords(note.keywords || "");
+            }
         } else {
             setTitle("");
             setBody("");
@@ -50,6 +70,14 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
         return (
             <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-[calc(100vh-20px)] items-center justify-center text-gray-400">
                 Select a note to edit
+            </main>
+        );
+    }
+
+    if (isLoading) {
+        return (
+            <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-[calc(100vh-20px)] items-center justify-center text-gray-400">
+                Loading note...
             </main>
         );
     }

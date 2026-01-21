@@ -48,7 +48,12 @@ export default function Home() {
   };
 
   const handleCreateFolder = async (name: string) => {
-    await api.post('/folders', { name });
+    try {
+      await api.post('/folders', { name });
+    } catch (e: any) {
+      alert(e.message || "Failed to create folder");
+      throw e;
+    }
   };
 
   const handleDeleteFolder = async (id: string) => {
@@ -56,7 +61,12 @@ export default function Home() {
   };
 
   const handleRenameFolder = async (id: string, name: string) => {
-    await api.patch(`/folders/${id}`, { name });
+    try {
+      await api.patch(`/folders/${id}`, { name });
+    } catch (e: any) {
+      alert(e.message || "Failed to rename folder");
+      throw e;
+    }
   };
 
   const handleBulkDelete = async (ids: string[]) => {
