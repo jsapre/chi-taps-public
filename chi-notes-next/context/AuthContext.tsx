@@ -12,6 +12,8 @@ interface User {
     email: string;
     mobile?: string;
     dob?: string;
+    quota_bytes?: number;
+    used_bytes?: number;
 }
 
 interface AuthContextType {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Note } from "@/lib/types";
 import { api } from "@/lib/api";
 
@@ -18,6 +18,7 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
     const [isDirty, setIsDirty] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     // Sync state when note changes
     useEffect(() => {
@@ -52,6 +53,14 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
         setIsDirty(false);
     }, [note]);
 
+    // Auto-resize textarea
+    useEffect(() => {
+        if (textareaRef.current) {
+            textareaRef.current.style.height = "auto";
+            textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+        }
+    }, [body, note]);
+
     if (!note && !folderId) {
         return (
             <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-[calc(100vh-20px)] items-center justify-center text-gray-400">
@@ -68,7 +77,7 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
 
     if (!note) {
         return (
-            <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-[calc(100vh-20px)] items-center justify-center text-gray-400">
+            <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-fit min-h-[200px] items-center justify-center text-gray-400">
                 Select a note to edit
             </main>
         );
@@ -76,7 +85,7 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
 
     if (isLoading) {
         return (
-            <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-[calc(100vh-20px)] items-center justify-center text-gray-400">
+            <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-fit min-h-[200px] items-center justify-center text-gray-400">
                 Loading note...
             </main>
         );
@@ -132,7 +141,7 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
     };
 
     return (
-        <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-[calc(100vh-20px)]">
+        <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-fit min-h-[300px]">
             <div className="border-b border-[var(--border)] pb-4 mb-4 flex justify-between items-start">
                 <div className="flex-1 mr-4">
                     <input
@@ -192,14 +201,16 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
             ) : (
                 <>
                     <textarea
-                        className="flex-1 resize-none outline-none text-lg leading-relaxed bg-transparent text-[var(--text)]"
+                        ref={textareaRef}
+                        className="w-full resize-none outline-none text-lg leading-relaxed bg-transparent text-[var(--text)] overflow-hidden min-h-[100px]"
                         placeholder="Start typing..."
                         value={body || ""}
                         onChange={e => { setBody(e.target.value); setIsDirty(true); }}
                     ></textarea>
 
-                    <div className="text-right text-xs text-[var(--text-light)] mt-2">
-                        <span className="opacity-50">Word count: {body.split(/\s+/).filter(w => w.length > 0).length}</span>
+                    <div className="flex justify-between items-center text-xs text-[var(--text-light)] mt-4 pt-2 border-t border-gray-100">
+                        <span className="opacity-50">{new TextEncoder().encode(body).length} bytes</span>
+                        <span className="opacity-50">Words: {body.split(/\s+/).filter(w => w.length > 0).length}</span>
                     </div>
                 </>
             )}

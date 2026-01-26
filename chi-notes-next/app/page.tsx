@@ -117,12 +117,14 @@ export default function Home() {
         onBulkDelete={handleBulkDelete}
         onMoveNotes={handleMoveNotes}
       />
-      <Editor
-        note={selectedNote}
-        folderId={selectedFolderId}
-        onSave={handleNoteSaved}
-        onDelete={handleNoteDeleted}
-      />
+      <div className="flex-1 overflow-y-auto">
+        <Editor
+          note={selectedNote}
+          folderId={selectedFolderId}
+          onSave={handleNoteSaved}
+          onDelete={handleNoteDeleted}
+        />
+      </div>
     </div>
   );
 }

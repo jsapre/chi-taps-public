@@ -169,6 +169,8 @@ func (a *Adapter) initSchema() error {
 		two_fa_otp_expiry DATETIME,
 		email_verified BOOLEAN DEFAULT 0,
 		mobile_verified BOOLEAN DEFAULT 0,
+		quota_bytes INTEGER DEFAULT 5242880, -- 5MB default
+		used_bytes INTEGER DEFAULT 0,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
@@ -223,6 +225,8 @@ func (a *Adapter) initSchema() error {
 	migrationRenameBodyText := `ALTER TABLE notes RENAME COLUMN body_text TO body_text_enc`
 	migrationRenameBodyBinary := `ALTER TABLE notes RENAME COLUMN body_binary TO body_binary_enc`
 	migrationNotesUpdatedAt := `ALTER TABLE notes ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
+	migrationUserAuthStateQuota := `ALTER TABLE user_auth_state ADD COLUMN quota_bytes INTEGER DEFAULT 5242880`
+	migrationUserAuthStateUsed := `ALTER TABLE user_auth_state ADD COLUMN used_bytes INTEGER DEFAULT 0`
 
 	// Migration to move password_hash to user_auth_state if it exists in users table
 	migrationMovePassword := `
@@ -270,6 +274,8 @@ func (a *Adapter) initSchema() error {
 		_, _ = shard.ReadDB.Exec(migrationRenameBodyText)
 		_, _ = shard.ReadDB.Exec(migrationRenameBodyBinary)
 		_, _ = shard.ReadDB.Exec(migrationNotesUpdatedAt)
+		_, _ = shard.ReadDB.Exec(migrationUserAuthStateQuota)
+		_, _ = shard.ReadDB.Exec(migrationUserAuthStateUsed)
 
 		// Move password hash and drop column (if supported/needed)
 		if _, err := shard.ReadDB.Exec(migrationMovePassword); err == nil {
@@ -327,8 +333,8 @@ func (a *Adapter) CreateUser(user *domain.User, auth *domain.UserAuthState) erro
 			return err
 		}
 
-		queryAuth := `INSERT INTO user_auth_state (user_id, password_hash, encryption_secret) VALUES (?, ?, ?)`
-		_, err = tx.Exec(queryAuth, user.ID, auth.PasswordHash, auth.EncryptionSecret)
+		queryAuth := `INSERT INTO user_auth_state (user_id, password_hash, encryption_secret, quota_bytes, used_bytes) VALUES (?, ?, ?, ?, ?)`
+		_, err = tx.Exec(queryAuth, user.ID, auth.PasswordHash, auth.EncryptionSecret, 5242880, 0) // Default 5MB
 		if err != nil {
 			return err
 		}
@@ -341,9 +347,11 @@ func (a *Adapter) CreateUser(user *domain.User, auth *domain.UserAuthState) erro
 func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
 	for _, shard := range a.shards {
 		var u domain.User
-		query := "SELECT id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at FROM users WHERE username = ?"
+		query := `SELECT u.id, u.username, u.first_name, u.last_name, u.email, u.mobile, u.dob, u.email_verified, u.mobile_verified, u.two_fa_enabled, u.created_at, 
+				  a.quota_bytes, a.used_bytes 
+				  FROM users u JOIN user_auth_state a ON u.id = a.user_id WHERE u.username = ?`
 		row := shard.ReadDB.QueryRow(query, username)
-		err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt)
+		err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt, &u.QuotaBytes, &u.UsedBytes)
 		if err == nil {
 			return &u, nil
 		}
@@ -358,9 +366,11 @@ func (a *Adapter) GetByUsername(username string) (*domain.User, error) {
 func (a *Adapter) GetByEmail(email string) (*domain.User, error) {
 	for _, shard := range a.shards {
 		var u domain.User
-		query := "SELECT id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at FROM users WHERE email = ?"
+		query := `SELECT u.id, u.username, u.first_name, u.last_name, u.email, u.mobile, u.dob, u.email_verified, u.mobile_verified, u.two_fa_enabled, u.created_at, 
+				  a.quota_bytes, a.used_bytes 
+				  FROM users u JOIN user_auth_state a ON u.id = a.user_id WHERE u.email = ?`
 		row := shard.ReadDB.QueryRow(query, email)
-		err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt)
+		err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt, &u.QuotaBytes, &u.UsedBytes)
 		if err == nil {
 			return &u, nil
 		}
@@ -375,9 +385,11 @@ func (a *Adapter) GetByEmail(email string) (*domain.User, error) {
 func (a *Adapter) GetByID(id string) (*domain.User, error) {
 	shard := a.GetShard(id)
 	var u domain.User
-	query := "SELECT id, username, first_name, last_name, email, mobile, dob, email_verified, mobile_verified, two_fa_enabled, created_at FROM users WHERE id = ?"
+	query := `SELECT u.id, u.username, u.first_name, u.last_name, u.email, u.mobile, u.dob, u.email_verified, u.mobile_verified, u.two_fa_enabled, u.created_at, 
+			  a.quota_bytes, a.used_bytes 
+			  FROM users u JOIN user_auth_state a ON u.id = a.user_id WHERE u.id = ?`
 	row := shard.ReadDB.QueryRow(query, id)
-	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt)
+	err := row.Scan(&u.ID, &u.Username, &u.FirstName, &u.LastName, &u.Email, &u.Mobile, &u.DOB, &u.EmailVerified, &u.MobileVerified, &u.TwoFAEnabled, &u.CreatedAt, &u.QuotaBytes, &u.UsedBytes)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -394,11 +406,11 @@ func (a *Adapter) GetAuthState(userID string) (*domain.UserAuthState, error) {
 	var emailExpiry, mobileExpiry, twoFAExpiry sql.NullString
 
 	query := `SELECT user_id, password_hash, COALESCE(encryption_secret, ''), COALESCE(email_otp, ''), COALESCE(mobile_otp, ''), COALESCE(two_fa_otp, ''), 
-			  email_otp_expiry, mobile_otp_expiry, two_fa_otp_expiry, email_verified, mobile_verified 
+			  email_otp_expiry, mobile_otp_expiry, two_fa_otp_expiry, email_verified, mobile_verified, quota_bytes, used_bytes 
 			  FROM user_auth_state WHERE user_id = ?`
 	row := shard.ReadDB.QueryRow(query, userID)
 	err := row.Scan(&auth.UserID, &auth.PasswordHash, &auth.EncryptionSecret, &auth.EmailOTP, &auth.MobileOTP, &auth.TwoFAOTP,
-		&emailExpiry, &mobileExpiry, &twoFAExpiry, &auth.EmailVerified, &auth.MobileVerified)
+		&emailExpiry, &mobileExpiry, &twoFAExpiry, &auth.EmailVerified, &auth.MobileVerified, &auth.QuotaBytes, &auth.UsedBytes)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
@@ -430,9 +442,9 @@ func (a *Adapter) UpdateAuthState(auth *domain.UserAuthState) error {
 	shard := a.GetShard(auth.UserID)
 	return shard.Worker.ExecSync(func() error {
 		query := `UPDATE user_auth_state SET password_hash = ?, encryption_secret = ?, email_otp = ?, mobile_otp = ?, two_fa_otp = ?, 
-				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ?, email_verified = ?, mobile_verified = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
+				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ?, email_verified = ?, mobile_verified = ?, quota_bytes = ?, used_bytes = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
 		_, err := shard.ReadDB.Exec(query, auth.PasswordHash, auth.EncryptionSecret, auth.EmailOTP, auth.MobileOTP, auth.TwoFAOTP,
-			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.EmailVerified, auth.MobileVerified, auth.UserID)
+			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.EmailVerified, auth.MobileVerified, auth.QuotaBytes, auth.UsedBytes, auth.UserID)
 		return err
 	})
 }
@@ -565,6 +577,21 @@ func (a *Adapter) CreateNote(note *domain.Note) error {
 			return err
 		}
 
+		// Update used_bytes and check quota
+		noteSize := int64(len(note.BodyTextEnc) + len(note.BodyBinaryEnc))
+		var quota, used int64
+		err = tx.QueryRow("SELECT quota_bytes, used_bytes FROM user_auth_state WHERE user_id = ?", note.UserID).Scan(&quota, &used)
+		if err != nil {
+			return err
+		}
+		if used+noteSize > quota {
+			return errors.New("storage quota exceeded")
+		}
+		_, err = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes + ? WHERE user_id = ?", noteSize, note.UserID)
+		if err != nil {
+			return err
+		}
+
 		rowID, _ := res.LastInsertId()
 		// Get plaintext body from context? No, NoteService should provide it.
 		// Wait, NoteService already encrypted it. I need to pass plaintext somehow.
@@ -668,7 +695,7 @@ func (a *Adapter) BulkDelete(userID string, noteIDs []string) error {
 		// Delete from FTS using Title/Keywords and empty Body.
 		// Delete from Notes.
 
-		queryFetch := fmt.Sprintf("SELECT rowid, title, keywords FROM notes WHERE id IN (%s) AND user_id = ?", strings.Join(placeholders, ","))
+		queryFetch := fmt.Sprintf("SELECT rowid, title, keywords, LENGTH(body_text_enc), LENGTH(body_binary_enc) FROM notes WHERE id IN (%s) AND user_id = ?", strings.Join(placeholders, ","))
 		fetchArgs := append(args, userID)
 		rows, err := tx.Query(queryFetch, fetchArgs...)
 		if err != nil {
@@ -680,12 +707,17 @@ func (a *Adapter) BulkDelete(userID string, noteIDs []string) error {
 			RowID    int64
 			Title    string
 			Keywords string
+			Size     int64
 		}
 		var toDelete []NoteFTSInfo
+		var totalSizeToDelete int64
 		for rows.Next() {
 			var info NoteFTSInfo
-			if err := rows.Scan(&info.RowID, &info.Title, &info.Keywords); err == nil {
+			var bodyTextLen, bodyBinaryLen sql.NullInt64
+			if err := rows.Scan(&info.RowID, &info.Title, &info.Keywords, &bodyTextLen, &bodyBinaryLen); err == nil {
+				info.Size = bodyTextLen.Int64 + bodyBinaryLen.Int64
 				toDelete = append(toDelete, info)
+				totalSizeToDelete += info.Size
 			}
 		}
 		rows.Close()
@@ -699,6 +731,12 @@ func (a *Adapter) BulkDelete(userID string, noteIDs []string) error {
 		queryDelete := fmt.Sprintf("DELETE FROM notes WHERE id IN (%s) AND user_id = ?", strings.Join(placeholders, ","))
 		deleteArgs := append(args, userID)
 		if _, err := tx.Exec(queryDelete, deleteArgs...); err != nil {
+			return err
+		}
+
+		// Update used_bytes
+		_, err = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes - ? WHERE user_id = ?", totalSizeToDelete, userID)
+		if err != nil {
 			return err
 		}
 
@@ -716,12 +754,13 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 		}
 		defer tx.Rollback()
 
-		// 1. Fetch current state for FTS fields (BEFORE update) to do 'delete' correctly
+		// 1. Fetch current state for FTS fields and size tracking
 		var rowID int64
 		var oldTitle, oldKeywords string
 		var oldIsBinary bool = true
-		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, ''), is_binary FROM notes WHERE id = ? AND user_id = ?",
-			noteID, userID).Scan(&rowID, &oldTitle, &oldKeywords, &oldIsBinary)
+		var oldBodyTextEnc, oldBodyBinaryEnc []byte
+		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, ''), is_binary, body_text_enc, body_binary_enc FROM notes WHERE id = ? AND user_id = ?",
+			noteID, userID).Scan(&rowID, &oldTitle, &oldKeywords, &oldIsBinary, &oldBodyTextEnc, &oldBodyBinaryEnc)
 		if err != nil {
 			return err
 		}
@@ -765,6 +804,34 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 			// Also update updated_at on the main table
 			if _, err := tx.Exec("UPDATE notes SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?", noteID, userID); err != nil {
 				return err
+			}
+
+			// Update used_bytes and check quota
+			oldSize := int64(len(oldBodyTextEnc) + len(oldBodyBinaryEnc))
+			newBodyTextEnc := oldBodyTextEnc
+			if v, ok := updates["body_text_enc"].([]byte); ok {
+				newBodyTextEnc = v
+			}
+			newBodyBinaryEnc := oldBodyBinaryEnc
+			if v, ok := updates["body_binary_enc"].([]byte); ok {
+				newBodyBinaryEnc = v
+			}
+			newSize := int64(len(newBodyTextEnc) + len(newBodyBinaryEnc))
+			sizeDiff := newSize - oldSize
+
+			if sizeDiff != 0 {
+				var quota, used int64
+				err = tx.QueryRow("SELECT quota_bytes, used_bytes FROM user_auth_state WHERE user_id = ?", userID).Scan(&quota, &used)
+				if err != nil {
+					return err
+				}
+				if used+sizeDiff > quota {
+					return errors.New("storage quota exceeded")
+				}
+				_, err = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes + ? WHERE user_id = ?", sizeDiff, userID)
+				if err != nil {
+					return err
+				}
 			}
 		}
 
@@ -817,10 +884,11 @@ func (a *Adapter) Delete(userID, noteID string) error {
 		}
 		defer tx.Rollback()
 
-		// Fetch FTS info
+		// Fetch FTS info and size
 		var rowID int64
 		var title, keywords string
-		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, '') FROM notes WHERE id = ? AND user_id = ?", noteID, userID).Scan(&rowID, &title, &keywords)
+		var bodyTextLen, bodyBinaryLen sql.NullInt64
+		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, ''), LENGTH(body_text_enc), LENGTH(body_binary_enc) FROM notes WHERE id = ? AND user_id = ?", noteID, userID).Scan(&rowID, &title, &keywords, &bodyTextLen, &bodyBinaryLen)
 		if err != nil {
 			if err == sql.ErrNoRows {
 				return nil // Already deleted
@@ -833,6 +901,11 @@ func (a *Adapter) Delete(userID, noteID string) error {
 
 		// Delete
 		_, _ = tx.Exec("DELETE FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
+
+		// Update used_bytes
+		size := bodyTextLen.Int64 + bodyBinaryLen.Int64
+		_, _ = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes - ? WHERE user_id = ?", size, userID)
+
 		return tx.Commit()
 	})
 }

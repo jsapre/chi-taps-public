@@ -22,6 +22,8 @@ type User struct {
 	MobileVerified bool      `json:"mobile_verified"`
 	TwoFAEnabled   bool      `json:"two_fa_enabled"`
 	CreatedAt      time.Time `json:"created_at"`
+	QuotaBytes     int64     `json:"quota_bytes"`
+	UsedBytes      int64     `json:"used_bytes"`
 }
 
 type UserAuthState struct {
@@ -36,6 +38,8 @@ type UserAuthState struct {
 	TwoFAOTPExpiry   time.Time `json:"-"`
 	EmailVerified    bool      `json:"-"`
 	MobileVerified   bool      `json:"-"`
+	QuotaBytes       int64     `json:"-"`
+	UsedBytes        int64     `json:"-"`
 	UpdatedAt        time.Time `json:"-"`
 }
 
