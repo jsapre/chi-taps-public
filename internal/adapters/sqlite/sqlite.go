@@ -69,7 +69,8 @@ type Shard struct {
 }
 
 type Adapter struct {
-	shards []*Shard
+	shards    []*Shard
+	userQuota int64
 }
 
 // NewAdapter creates a new SQLite adapter based on the provided configuration.
@@ -99,7 +100,7 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 		})
 	}
 
-	adapter := &Adapter{shards: shards}
+	adapter := &Adapter{shards: shards, userQuota: cfg.UserQuota}
 	if err := adapter.initSchema(); err != nil {
 		return nil, err
 	}
@@ -169,7 +170,7 @@ func (a *Adapter) initSchema() error {
 		two_fa_otp_expiry DATETIME,
 		email_verified BOOLEAN DEFAULT 0,
 		mobile_verified BOOLEAN DEFAULT 0,
-		quota_bytes INTEGER DEFAULT 5242880, -- 5MB default
+		quota_bytes INTEGER,
 		used_bytes INTEGER DEFAULT 0,
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -200,7 +201,36 @@ func (a *Adapter) initSchema() error {
 		FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
 
-	CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body_text, keywords, content="");
+	CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(title, body_text, keywords, content="", contentless_delete=1);
+
+	-- Triggers to maintain used_bytes automatically
+	CREATE TRIGGER IF NOT EXISTS trg_notes_insert AFTER INSERT ON notes
+	BEGIN
+		UPDATE user_auth_state 
+		SET used_bytes = used_bytes + (COALESCE(LENGTH(NEW.body_text_enc), 0) + COALESCE(LENGTH(NEW.body_binary_enc), 0))
+		WHERE user_id = NEW.user_id;
+	END;
+
+	CREATE TRIGGER IF NOT EXISTS trg_notes_delete AFTER DELETE ON notes
+	BEGIN
+		UPDATE user_auth_state 
+		SET used_bytes = used_bytes - (COALESCE(LENGTH(OLD.body_text_enc), 0) + COALESCE(LENGTH(OLD.body_binary_enc), 0))
+		WHERE user_id = OLD.user_id;
+	END;
+
+	CREATE TRIGGER IF NOT EXISTS trg_notes_update AFTER UPDATE ON notes
+	BEGIN
+		UPDATE user_auth_state 
+		SET used_bytes = used_bytes - (COALESCE(LENGTH(OLD.body_text_enc), 0) + COALESCE(LENGTH(OLD.body_binary_enc), 0)) 
+		                           + (COALESCE(LENGTH(NEW.body_text_enc), 0) + COALESCE(LENGTH(NEW.body_binary_enc), 0))
+		WHERE user_id = NEW.user_id;
+	END;
+
+	-- Trigger to clean up FTS automatically on delete (including CASCADE)
+	CREATE TRIGGER IF NOT EXISTS trg_notes_fts_delete AFTER DELETE ON notes
+	BEGIN
+		DELETE FROM notes_fts WHERE rowid = OLD.rowid;
+	END;
 	`
 	triggerSchema := `` // Triggers removed as we handle FTS manually for encryption support.
 
@@ -225,14 +255,28 @@ func (a *Adapter) initSchema() error {
 	migrationRenameBodyText := `ALTER TABLE notes RENAME COLUMN body_text TO body_text_enc`
 	migrationRenameBodyBinary := `ALTER TABLE notes RENAME COLUMN body_binary TO body_binary_enc`
 	migrationNotesUpdatedAt := `ALTER TABLE notes ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP`
-	migrationUserAuthStateQuota := `ALTER TABLE user_auth_state ADD COLUMN quota_bytes INTEGER DEFAULT 5242880`
+	migrationUserAuthStateQuota := fmt.Sprintf("ALTER TABLE user_auth_state ADD COLUMN quota_bytes INTEGER DEFAULT %d", a.userQuota)
 	migrationUserAuthStateUsed := `ALTER TABLE user_auth_state ADD COLUMN used_bytes INTEGER DEFAULT 0`
+	migrationFixUsedBytes := `
+	UPDATE user_auth_state 
+	SET used_bytes = (
+		SELECT COALESCE(SUM(COALESCE(LENGTH(body_text_enc), 0) + COALESCE(LENGTH(body_binary_enc), 0)), 0)
+		FROM notes 
+		WHERE notes.user_id = user_auth_state.user_id
+	);
+	`
+	migrationRebuildFTS := `
+	DROP TABLE IF EXISTS notes_fts;
+	CREATE VIRTUAL TABLE notes_fts USING fts5(title, body_text, keywords, content="", contentless_delete=1);
+	INSERT INTO notes_fts(rowid, title, body_text, keywords)
+	SELECT rowid, title, '', keywords FROM notes;
+	`
 
 	// Migration to move password_hash to user_auth_state if it exists in users table
-	migrationMovePassword := `
-	INSERT OR IGNORE INTO user_auth_state (user_id, password_hash)
-	SELECT id, password_hash FROM users WHERE password_hash IS NOT NULL;
-	`
+	migrationMovePassword := fmt.Sprintf(`
+	INSERT OR IGNORE INTO user_auth_state (user_id, password_hash, quota_bytes)
+	SELECT id, password_hash, %d FROM users WHERE password_hash IS NOT NULL;
+	`, a.userQuota)
 	migrationDropPasswordColumn := `ALTER TABLE users DROP COLUMN password_hash` // Note: SQLite 3.35+ supports DROP COLUMN
 
 	for i, shard := range a.shards {
@@ -277,6 +321,17 @@ func (a *Adapter) initSchema() error {
 		_, _ = shard.ReadDB.Exec(migrationUserAuthStateQuota)
 		_, _ = shard.ReadDB.Exec(migrationUserAuthStateUsed)
 
+		// Check if FTS needs rebuild (migration to contentless_delete=1)
+		var ftsSQL string
+		_ = shard.ReadDB.QueryRow("SELECT sql FROM sqlite_master WHERE name='notes_fts' AND type='table'").Scan(&ftsSQL)
+		if ftsSQL != "" && !strings.Contains(ftsSQL, "contentless_delete=1") {
+			slog.Info("Rebuilding FTS table for contentless_delete support", "shard", i)
+			_, _ = shard.ReadDB.Exec(migrationRebuildFTS)
+		}
+
+		// Recalculate used_bytes once to fix any existing leaks
+		_, _ = shard.ReadDB.Exec(migrationFixUsedBytes)
+
 		// Move password hash and drop column (if supported/needed)
 		if _, err := shard.ReadDB.Exec(migrationMovePassword); err == nil {
 			_, _ = shard.ReadDB.Exec(migrationDropPasswordColumn)
@@ -285,6 +340,9 @@ func (a *Adapter) initSchema() error {
 		if _, err := shard.ReadDB.Exec(triggerSchema); err != nil {
 			return fmt.Errorf("init triggers shard %d failed: %w", i, err)
 		}
+
+		// Ensure all users have a quota set if it's NULL (from old migrations)
+		_, _ = shard.ReadDB.Exec("UPDATE user_auth_state SET quota_bytes = ? WHERE quota_bytes IS NULL", a.userQuota)
 	}
 	return nil
 }
@@ -334,7 +392,7 @@ func (a *Adapter) CreateUser(user *domain.User, auth *domain.UserAuthState) erro
 		}
 
 		queryAuth := `INSERT INTO user_auth_state (user_id, password_hash, encryption_secret, quota_bytes, used_bytes) VALUES (?, ?, ?, ?, ?)`
-		_, err = tx.Exec(queryAuth, user.ID, auth.PasswordHash, auth.EncryptionSecret, 5242880, 0) // Default 5MB
+		_, err = tx.Exec(queryAuth, user.ID, auth.PasswordHash, auth.EncryptionSecret, a.userQuota, 0)
 		if err != nil {
 			return err
 		}
@@ -571,13 +629,8 @@ func (a *Adapter) CreateNote(note *domain.Note) error {
 		}
 		defer tx.Rollback()
 
-		query := `INSERT INTO notes (id, folder_id, user_id, title, body_text_enc, body_binary_enc, mime_type, is_binary, keywords, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-		res, err := tx.Exec(query, note.ID, note.FolderID, note.UserID, note.Title, note.BodyTextEnc, note.BodyBinaryEnc, note.MimeType, note.IsBinary, note.Keywords, note.CreatedAt, note.CreatedAt)
-		if err != nil {
-			return err
-		}
-
-		// Update used_bytes and check quota
+		// Check quota (triggers will update used_bytes, but we check beforehand if possible)
+		// Actually, triggers run AFTER the insert. To enforce quota before it happens, we still need to check.
 		noteSize := int64(len(note.BodyTextEnc) + len(note.BodyBinaryEnc))
 		var quota, used int64
 		err = tx.QueryRow("SELECT quota_bytes, used_bytes FROM user_auth_state WHERE user_id = ?", note.UserID).Scan(&quota, &used)
@@ -587,7 +640,9 @@ func (a *Adapter) CreateNote(note *domain.Note) error {
 		if used+noteSize > quota {
 			return errors.New("storage quota exceeded")
 		}
-		_, err = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes + ? WHERE user_id = ?", noteSize, note.UserID)
+
+		query := `INSERT INTO notes (id, folder_id, user_id, title, body_text_enc, body_binary_enc, mime_type, is_binary, keywords, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		res, err := tx.Exec(query, note.ID, note.FolderID, note.UserID, note.Title, note.BodyTextEnc, note.BodyBinaryEnc, note.MimeType, note.IsBinary, note.Keywords, note.CreatedAt, note.CreatedAt)
 		if err != nil {
 			return err
 		}
@@ -684,59 +739,10 @@ func (a *Adapter) BulkDelete(userID string, noteIDs []string) error {
 		// Mitigation: Verify existence of rowid in main table after FTS hit.
 		// The `Search` function does a JOIN: `JOIN notes_fts f ON n.rowid = f.rowid`.
 		// If `n.rowid` is deleted from `notes` table, the JOIN will fail effectively filtering out the ghost result.
-		// This assumes INNER JOIN or similar filtering.
-		// `SELECT ... FROM notes n JOIN notes_fts f ON n.rowid = f.rowid`.
-		// If `n` is gone, the row is gone.
-		// So orphaned tokens are just space leaks, not correctness issues for results.
-		// Given we want to fix the "vulnerability" of plaintext in FTS, contentless is good.
-		// We accept space leak (orphaned body tokens) for now or rely on periodic `rebuild`.
-		//
-		// So: Fetch notes to get Title/Keywords/RowID.
-		// Delete from FTS using Title/Keywords and empty Body.
-		// Delete from Notes.
-
-		queryFetch := fmt.Sprintf("SELECT rowid, title, keywords, LENGTH(body_text_enc), LENGTH(body_binary_enc) FROM notes WHERE id IN (%s) AND user_id = ?", strings.Join(placeholders, ","))
-		fetchArgs := append(args, userID)
-		rows, err := tx.Query(queryFetch, fetchArgs...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-
-		type NoteFTSInfo struct {
-			RowID    int64
-			Title    string
-			Keywords string
-			Size     int64
-		}
-		var toDelete []NoteFTSInfo
-		var totalSizeToDelete int64
-		for rows.Next() {
-			var info NoteFTSInfo
-			var bodyTextLen, bodyBinaryLen sql.NullInt64
-			if err := rows.Scan(&info.RowID, &info.Title, &info.Keywords, &bodyTextLen, &bodyBinaryLen); err == nil {
-				info.Size = bodyTextLen.Int64 + bodyBinaryLen.Int64
-				toDelete = append(toDelete, info)
-				totalSizeToDelete += info.Size
-			}
-		}
-		rows.Close()
-
-		for _, info := range toDelete {
-			// Clean up FTS (best effort with available plaintext)
-			_, _ = tx.Exec("INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', ?, ?, '', ?)", info.RowID, info.Title, info.Keywords)
-		}
-
-		// 2. Delete from notes table
+		// Delete from notes table (triggers will update used_bytes and notes_fts)
 		queryDelete := fmt.Sprintf("DELETE FROM notes WHERE id IN (%s) AND user_id = ?", strings.Join(placeholders, ","))
 		deleteArgs := append(args, userID)
 		if _, err := tx.Exec(queryDelete, deleteArgs...); err != nil {
-			return err
-		}
-
-		// Update used_bytes
-		_, err = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes - ? WHERE user_id = ?", totalSizeToDelete, userID)
-		if err != nil {
 			return err
 		}
 
@@ -797,16 +803,7 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 			query += " WHERE id = ? AND user_id = ?"
 			args = append(args, noteID, userID)
 
-			if _, err := tx.Exec(query, args...); err != nil {
-				return err
-			}
-
-			// Also update updated_at on the main table
-			if _, err := tx.Exec("UPDATE notes SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?", noteID, userID); err != nil {
-				return err
-			}
-
-			// Update used_bytes and check quota
+			// Check quota for size difference
 			oldSize := int64(len(oldBodyTextEnc) + len(oldBodyBinaryEnc))
 			newBodyTextEnc := oldBodyTextEnc
 			if v, ok := updates["body_text_enc"].([]byte); ok {
@@ -819,7 +816,7 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 			newSize := int64(len(newBodyTextEnc) + len(newBodyBinaryEnc))
 			sizeDiff := newSize - oldSize
 
-			if sizeDiff != 0 {
+			if sizeDiff > 0 {
 				var quota, used int64
 				err = tx.QueryRow("SELECT quota_bytes, used_bytes FROM user_auth_state WHERE user_id = ?", userID).Scan(&quota, &used)
 				if err != nil {
@@ -828,24 +825,22 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 				if used+sizeDiff > quota {
 					return errors.New("storage quota exceeded")
 				}
-				_, err = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes + ? WHERE user_id = ?", sizeDiff, userID)
-				if err != nil {
-					return err
-				}
+			}
+
+			if _, err := tx.Exec(query, args...); err != nil {
+				return err
+			}
+
+			// Also update updated_at on the main table
+			if _, err := tx.Exec("UPDATE notes SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?", noteID, userID); err != nil {
+				return err
 			}
 		}
 
 		// 3. Update FTS table (Contentless update: delete old, insert new)
-		oldBody := ""
-		if v, ok := updates["old_plaintext_body"]; ok {
-			oldBody = v.(string)
-		}
-
-		slog.Debug("FTS Update: Deleting old record", "rowid", rowID, "title", oldTitle, "keywords", oldKeywords)
-		if _, err := tx.Exec("INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', ?, ?, ?, ?)", rowID, oldTitle, oldBody, oldKeywords); err != nil {
+		// With contentless_delete=1, we can just DELETE and INSERT.
+		if _, err := tx.Exec("DELETE FROM notes_fts WHERE rowid = ?", rowID); err != nil {
 			slog.Error("FTS Delete failed", "error", err, "rowid", rowID)
-			// We don't return error here to let the main update proceed,
-			// but this is likely why it grows if values don't match.
 		}
 
 		// Determine new values
@@ -857,12 +852,17 @@ func (a *Adapter) Update(userID, noteID string, updates map[string]interface{}) 
 		if v, ok := updates["keywords"]; ok {
 			newKeywords = v.(string)
 		}
-		newBody := oldBody // Default to old body if not updated
+		newBody := ""
 		if v, ok := updates["plaintext_body"]; ok {
 			newBody = v.(string)
+		} else {
+			// If body didn't change, we can't re-index the old body tokens properly
+			// unless we have the old plaintext.
+			if v, ok := updates["old_plaintext_body"]; ok {
+				newBody = v.(string)
+			}
 		}
-		// NOTE: behavior change: we now re-index with either old or new body.
-		// Contentless FTS works because we provided the old body to delete and new body to insert.
+
 		slog.Debug("FTS Update: Inserting new record", "rowid", rowID, "title", newTitle, "keywords", newKeywords)
 		if _, err := tx.Exec("INSERT INTO notes_fts(rowid, title, body_text, keywords) VALUES(?, ?, ?, ?)", rowID, newTitle, newBody, newKeywords); err != nil {
 			slog.Error("FTS Insert failed", "error", err, "rowid", rowID)

@@ -26,6 +26,7 @@ type Config struct {
 	LogCompress          bool     `json:"log_compress"`
 	MasterKey            string   `json:"master_key"`
 	LogLevel             string   `json:"log_level"`
+	UserQuota            int64    `json:"user_quota"`
 }
 
 var _cfg *Config
@@ -60,6 +61,7 @@ func loadConfig() (*Config, error) {
 		LogCompress:          true,
 		MasterKey:            "super-secret-master-key-32-chars-",
 		LogLevel:             "info",
+		UserQuota:            1048576, // Default 5MB
 	}
 
 	// Try to read config.json
@@ -84,6 +86,11 @@ func loadConfig() (*Config, error) {
 	}
 	if logLevel := os.Getenv("LOG_LEVEL"); logLevel != "" {
 		cfg.LogLevel = logLevel
+	}
+	if quota := os.Getenv("USER_QUOTA"); quota != "" {
+		if val, err := strconv.ParseInt(quota, 10, 64); err == nil {
+			cfg.UserQuota = val
+		}
 	}
 	if req := os.Getenv("RATE_LIMIT_REQ"); req != "" {
 		if val, err := strconv.Atoi(req); err == nil {

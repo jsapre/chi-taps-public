@@ -104,7 +104,7 @@ func TestAuthService_Login(t *testing.T) {
 		Email:     "test@example.com",
 	}, "password123", "human-verified")
 
-	token, needs2FA, err := svc.Login("testuser", "password")
+	token, needs2FA, err := svc.Login("testuser", "password123")
 	if err != nil {
 		t.Fatalf("Login failed: %v", err)
 	}

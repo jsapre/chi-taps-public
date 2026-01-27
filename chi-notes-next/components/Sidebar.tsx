@@ -54,7 +54,7 @@ export default function Sidebar({
             if (data) {
                 setQuotaInfo({
                     used: data.used_bytes || 0,
-                    total: data.quota_bytes || 5242880
+                    total: data.quota_bytes || 0
                 });
             }
         }).catch(console.error);
@@ -240,12 +240,12 @@ export default function Sidebar({
                     <div className="p-3 border-t border-[var(--border)] bg-gray-50/50">
                         <div className="flex justify-between items-center text-[10px] font-bold text-gray-500 mb-1 leading-none">
                             <span>STORAGE</span>
-                            <span>{(quotaInfo.used / (1024 * 1024)).toFixed(2)}MB / {(quotaInfo.total / (1024 * 1024)).toFixed(0)}MB</span>
+                            <span>{(quotaInfo.used / (1024 * 1024)).toFixed(3)}MB / {(quotaInfo.total / (1024 * 1024)).toFixed(3)}MB</span>
                         </div>
                         <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
                             <div
                                 className={`h-full transition-all duration-300 ${(quotaInfo.used / quotaInfo.total) > 0.9 ? 'bg-red-500' :
-                                        (quotaInfo.used / quotaInfo.total) > 0.7 ? 'bg-amber-500' : 'bg-[var(--primary)]'
+                                    (quotaInfo.used / quotaInfo.total) > 0.7 ? 'bg-amber-500' : 'bg-[var(--primary)]'
                                     }`}
                                 style={{ width: `${Math.min(100, (quotaInfo.used / quotaInfo.total) * 100)}%` }}
                             />
