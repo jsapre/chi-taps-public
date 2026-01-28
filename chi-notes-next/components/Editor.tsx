@@ -9,13 +9,14 @@ type EditorProps = {
     onSave: (note: Note) => void;
     onDelete: (id: string) => void;
     folderId: string | null;
+    isDirty: boolean;
+    setIsDirty: (dirty: boolean) => void;
 };
 
-export default function Editor({ note, onSave, onDelete, folderId }: EditorProps) {
+export default function Editor({ note, onSave, onDelete, folderId, isDirty, setIsDirty }: EditorProps) {
     const [title, setTitle] = useState("");
     const [body, setBody] = useState("");
     const [keywords, setKeywords] = useState("");
-    const [isDirty, setIsDirty] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -148,6 +149,7 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
                         type="text"
                         placeholder="Title"
                         value={title || ""}
+                        maxLength={100}
                         onChange={e => { setTitle(e.target.value); setIsDirty(true); }}
                         className="text-3xl font-bold w-full outline-none bg-transparent placeholder-gray-300 text-[var(--text)]"
                     />
@@ -155,6 +157,7 @@ export default function Editor({ note, onSave, onDelete, folderId }: EditorProps
                         type="text"
                         placeholder="Keywords (comma separated)"
                         value={keywords || ""}
+                        maxLength={100}
                         onChange={e => { setKeywords(e.target.value); setIsDirty(true); }}
                         className="text-sm mt-2 text-[var(--text-light)] w-full outline-none bg-transparent"
                     />

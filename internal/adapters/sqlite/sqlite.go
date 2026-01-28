@@ -81,10 +81,10 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 		// Optimization parameters:
 		// _journal_mode=WAL: Better concurrency
 		// _synchronous=NORMAL: Faster commits in WAL mode (safe for application crashes)
-		// _journal_size_limit=67108864: Limit WAL size to 64MB when idle
+		// _journal_size_limit=8388608: Limit WAL size to 8MB when idle
 		// _cache_size=-2000: Cache 2000 pages (~8MB per shard)
 		// _foreign_keys=on: Ensure FK constraints are enforced on every connection
-		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_journal_size_limit=67108864&_cache_size=-2000&_busy_timeout=5000&_foreign_keys=on", path)
+		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_journal_size_limit=8388608&_cache_size=-2000&_busy_timeout=5000&_foreign_keys=on&_recursive_triggers=on", path)
 		db, err := sql.Open("sqlite3", dsn)
 		if err != nil {
 			return nil, fmt.Errorf("failed to open db %s: %w", path, err)
@@ -142,6 +142,7 @@ func (a *Adapter) initSchema() error {
 	// Global PRAGMAs for initial setup
 	initialPragmas := `
 	PRAGMA auto_vacuum = INCREMENTAL;
+	PRAGMA recursive_triggers = ON;
 	`
 	schema := `
 	CREATE TABLE IF NOT EXISTS users (
@@ -207,22 +208,22 @@ func (a *Adapter) initSchema() error {
 	CREATE TRIGGER IF NOT EXISTS trg_notes_insert AFTER INSERT ON notes
 	BEGIN
 		UPDATE user_auth_state 
-		SET used_bytes = used_bytes + (COALESCE(LENGTH(NEW.body_text_enc), 0) + COALESCE(LENGTH(NEW.body_binary_enc), 0))
+		SET used_bytes = MAX(0, used_bytes + (COALESCE(LENGTH(NEW.body_text_enc), 0) + COALESCE(LENGTH(NEW.body_binary_enc), 0)))
 		WHERE user_id = NEW.user_id;
 	END;
 
 	CREATE TRIGGER IF NOT EXISTS trg_notes_delete AFTER DELETE ON notes
 	BEGIN
 		UPDATE user_auth_state 
-		SET used_bytes = used_bytes - (COALESCE(LENGTH(OLD.body_text_enc), 0) + COALESCE(LENGTH(OLD.body_binary_enc), 0))
+		SET used_bytes = MAX(0, used_bytes - (COALESCE(LENGTH(OLD.body_text_enc), 0) + COALESCE(LENGTH(OLD.body_binary_enc), 0)))
 		WHERE user_id = OLD.user_id;
 	END;
 
 	CREATE TRIGGER IF NOT EXISTS trg_notes_update AFTER UPDATE ON notes
 	BEGIN
 		UPDATE user_auth_state 
-		SET used_bytes = used_bytes - (COALESCE(LENGTH(OLD.body_text_enc), 0) + COALESCE(LENGTH(OLD.body_binary_enc), 0)) 
-		                           + (COALESCE(LENGTH(NEW.body_text_enc), 0) + COALESCE(LENGTH(NEW.body_binary_enc), 0))
+		SET used_bytes = MAX(0, used_bytes - (COALESCE(LENGTH(OLD.body_text_enc), 0) + COALESCE(LENGTH(OLD.body_binary_enc), 0)) 
+		                                   + (COALESCE(LENGTH(NEW.body_text_enc), 0) + COALESCE(LENGTH(NEW.body_binary_enc), 0)))
 		WHERE user_id = NEW.user_id;
 	END;
 
@@ -258,10 +259,10 @@ func (a *Adapter) initSchema() error {
 	migrationUserAuthStateQuota := fmt.Sprintf("ALTER TABLE user_auth_state ADD COLUMN quota_bytes INTEGER DEFAULT %d", a.userQuota)
 	migrationUserAuthStateUsed := `ALTER TABLE user_auth_state ADD COLUMN used_bytes INTEGER DEFAULT 0`
 	migrationFixUsedBytes := `
-	UPDATE user_auth_state 
+	UPDATE user_auth_state
 	SET used_bytes = (
 		SELECT COALESCE(SUM(COALESCE(LENGTH(body_text_enc), 0) + COALESCE(LENGTH(body_binary_enc), 0)), 0)
-		FROM notes 
+		FROM notes
 		WHERE notes.user_id = user_auth_state.user_id
 	);
 	`
@@ -500,9 +501,9 @@ func (a *Adapter) UpdateAuthState(auth *domain.UserAuthState) error {
 	shard := a.GetShard(auth.UserID)
 	return shard.Worker.ExecSync(func() error {
 		query := `UPDATE user_auth_state SET password_hash = ?, encryption_secret = ?, email_otp = ?, mobile_otp = ?, two_fa_otp = ?, 
-				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ?, email_verified = ?, mobile_verified = ?, quota_bytes = ?, used_bytes = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
+				  email_otp_expiry = ?, mobile_otp_expiry = ?, two_fa_otp_expiry = ?, email_verified = ?, mobile_verified = ?, quota_bytes = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?`
 		_, err := shard.ReadDB.Exec(query, auth.PasswordHash, auth.EncryptionSecret, auth.EmailOTP, auth.MobileOTP, auth.TwoFAOTP,
-			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.EmailVerified, auth.MobileVerified, auth.QuotaBytes, auth.UsedBytes, auth.UserID)
+			auth.EmailOTPExpiry, auth.MobileOTPExpiry, auth.TwoFAOTPExpiry, auth.EmailVerified, auth.MobileVerified, auth.QuotaBytes, auth.UserID)
 		return err
 	})
 }
@@ -884,27 +885,11 @@ func (a *Adapter) Delete(userID, noteID string) error {
 		}
 		defer tx.Rollback()
 
-		// Fetch FTS info and size
-		var rowID int64
-		var title, keywords string
-		var bodyTextLen, bodyBinaryLen sql.NullInt64
-		err = tx.QueryRow("SELECT rowid, COALESCE(title, ''), COALESCE(keywords, ''), LENGTH(body_text_enc), LENGTH(body_binary_enc) FROM notes WHERE id = ? AND user_id = ?", noteID, userID).Scan(&rowID, &title, &keywords, &bodyTextLen, &bodyBinaryLen)
+		// Delete from notes (trigger handles FTS and used_bytes)
+		_, err = tx.Exec("DELETE FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
 		if err != nil {
-			if err == sql.ErrNoRows {
-				return nil // Already deleted
-			}
 			return err
 		}
-
-		// Clean up FTS info (Best effort)
-		_, _ = tx.Exec("INSERT INTO notes_fts(notes_fts, rowid, title, body_text, keywords) VALUES('delete', ?, ?, '', ?)", rowID, title, keywords)
-
-		// Delete
-		_, _ = tx.Exec("DELETE FROM notes WHERE id = ? AND user_id = ?", noteID, userID)
-
-		// Update used_bytes
-		size := bodyTextLen.Int64 + bodyBinaryLen.Int64
-		_, _ = tx.Exec("UPDATE user_auth_state SET used_bytes = used_bytes - ? WHERE user_id = ?", size, userID)
 
 		return tx.Commit()
 	})

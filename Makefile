@@ -7,8 +7,11 @@ DIST_DIR=dist
 LOCAL_DEPLOYMENT_DIR ?= ~/projects/temp/deployment_2026
 
 
+run-load-test:
+	go run ./cmd/test-client/main.go
+
 run:
-	go run main.go
+	go run -tags fts5 main.go
 
 build:
 	go build -tags fts5 -o $(BINARY_NAME) main.go

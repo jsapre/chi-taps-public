@@ -5,14 +5,29 @@ import Sidebar from "@/components/Sidebar";
 import Editor from "@/components/Editor";
 import { Note } from "@/lib/types";
 import { api } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 export default function Home() {
+  const { user } = useAuth();
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
 
   const handleSelectFolder = (id: string | null) => {
+    if (isDirty && !confirm("Unsaved changes will be lost. Continue?")) {
+      return;
+    }
     setSelectedFolderId(id);
     setSelectedNote(null); // Clear note selection on folder change
+    setIsDirty(false);
+  };
+
+  const handleSelectNote = (note: Note) => {
+    if (isDirty && note.id !== selectedNote?.id && !confirm("Unsaved changes will be lost. Continue?")) {
+      return;
+    }
+    setSelectedNote(note);
+    setIsDirty(false);
   };
 
   const handleNewNote = () => {
@@ -57,7 +72,16 @@ export default function Home() {
   };
 
   const handleDeleteFolder = async (id: string) => {
-    await api.del(`/folders/${id}`);
+    try {
+      await api.del(`/folders/${id}`);
+      if (selectedFolderId === id) {
+        setSelectedFolderId(null);
+        setSelectedNote(null);
+      }
+      setRefreshKey(prev => prev + 1);
+    } catch (e: any) {
+      alert(e.message || "Failed to delete folder");
+    }
   };
 
   const handleRenameFolder = async (id: string, name: string) => {
@@ -101,6 +125,8 @@ export default function Home() {
 
   const [refreshKey, setRefreshKey] = useState(0);
 
+  if (!user) return null;
+
   return (
     <div className="flex h-screen bg-[#f1f1f1] overflow-hidden">
       <Sidebar
@@ -108,7 +134,7 @@ export default function Home() {
         selectedFolderId={selectedFolderId}
         selectedNoteId={selectedNote?.id || null}
         onSelectFolder={handleSelectFolder}
-        onSelectNote={setSelectedNote}
+        onSelectNote={handleSelectNote}
         onNewNote={handleNewNote}
         onUpload={handleUpload}
         onCreateFolder={handleCreateFolder}
@@ -123,6 +149,8 @@ export default function Home() {
           folderId={selectedFolderId}
           onSave={handleNoteSaved}
           onDelete={handleNoteDeleted}
+          isDirty={isDirty}
+          setIsDirty={setIsDirty}
         />
       </div>
     </div>

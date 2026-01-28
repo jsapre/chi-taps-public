@@ -26,6 +26,14 @@ async function request<T>(
     });
 
     if (!response.ok) {
+        if (response.status === 401) {
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                window.location.href = '/'; // Force reload to clear state
+            }
+            throw new Error("Session expired. Please login again.");
+        }
         let errorMessage = 'Something went wrong';
         try {
             const errorData = await response.json();
@@ -69,6 +77,14 @@ export const api = {
             body: formData
         }).then(async res => {
             if (!res.ok) {
+                if (res.status === 401) {
+                    if (typeof window !== 'undefined') {
+                        localStorage.removeItem('token');
+                        localStorage.removeItem('user');
+                        window.location.href = '/';
+                    }
+                    throw new Error("Session expired. Please login again.");
+                }
                 const err = await res.json().catch(() => ({}));
                 throw new Error(err.message || 'Upload failed');
             }

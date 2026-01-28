@@ -294,6 +294,12 @@ func (s *NoteService) CreateNote(note *domain.Note) error {
 	if note.FolderID == "" {
 		return errors.New("note must belong to a folder")
 	}
+	if len(note.Title) > 100 {
+		return errors.New("title must be at most 100 characters long")
+	}
+	if len(note.Keywords) > 100 {
+		return errors.New("keywords must be at most 100 characters long")
+	}
 	if note.ID == "" {
 		note.ID = uuid.New().String()
 	}
@@ -310,7 +316,7 @@ func (s *NoteService) CreateNote(note *domain.Note) error {
 		userKey = auth.DeriveKey([]byte(s.masterKey), userSecret)
 		_UserSecreteCache[note.UserID] = userKey
 	} else {
-		slog.Info("User key found in cache", "user_id", note.UserID)
+		slog.Debug("User key found in cache", "user_id", note.UserID)
 	}
 
 	// For binary notes, ensure no text encryption happens
@@ -359,7 +365,7 @@ func (s *NoteService) Get(userID, noteID string) (*domain.Note, error) {
 		userKey = auth.DeriveKey([]byte(s.masterKey), userSecret)
 		_UserSecreteCache[userID] = userKey
 	} else {
-		slog.Info("User key found in cache", "user_id", userID)
+		slog.Debug("User key found in cache", "user_id", userID)
 	}
 
 	if len(note.BodyTextEnc) > 0 && !note.IsBinary {
@@ -398,11 +404,17 @@ func (s *NoteService) Update(userID, noteID string, updates map[string]interface
 	// 2. Check what changed
 	titleChanged := false
 	if newTitle, ok := updates["title"].(string); ok && newTitle != current.Title {
+		if len(newTitle) > 100 {
+			return errors.New("title must be at most 100 characters long")
+		}
 		titleChanged = true
 	}
 
 	keywordsChanged := false
 	if newKeywords, ok := updates["keywords"].(string); ok && newKeywords != current.Keywords {
+		if len(newKeywords) > 100 {
+			return errors.New("keywords must be at most 100 characters long")
+		}
 		keywordsChanged = true
 	}
 

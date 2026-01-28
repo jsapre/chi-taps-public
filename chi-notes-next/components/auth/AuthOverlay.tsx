@@ -18,6 +18,8 @@ export default function AuthOverlay() {
     const [firstName, setFirstName] = useState("");
     const [lastName, setLastName] = useState("");
     const [email, setEmail] = useState("");
+    const [mobile, setMobile] = useState("");
+    const [dob, setDob] = useState("");
     const [humanVerified, setHumanVerified] = useState(false);
 
     if (user) return null; // Don't show if logged in
@@ -61,6 +63,8 @@ export default function AuthOverlay() {
                 first_name: firstName,
                 last_name: lastName,
                 email,
+                mobile,
+                dob,
                 human_token: "human-verified" // Mocking the token logic
             });
             alert("Registration successful! Please login.");
@@ -133,22 +137,28 @@ export default function AuthOverlay() {
                     </form>
                 ) : (
                     <form onSubmit={handleRegister} className="space-y-3">
-                        <input
-                            type="text"
-                            placeholder="First Name"
-                            className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                            value={firstName}
-                            onChange={e => setFirstName(e.target.value)}
-                            required
-                        />
-                        <input
-                            type="text"
-                            placeholder="Last Name"
-                            className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                            value={lastName}
-                            onChange={e => setLastName(e.target.value)}
-                            required
-                        />
+                        <div className="flex gap-2">
+                            <div className="flex-1">
+                                <input
+                                    type="text"
+                                    placeholder="First Name"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    value={firstName}
+                                    onChange={e => setFirstName(e.target.value)}
+                                    required
+                                />
+                            </div>
+                            <div className="flex-1">
+                                <input
+                                    type="text"
+                                    placeholder="Last Name"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    value={lastName}
+                                    onChange={e => setLastName(e.target.value)}
+                                    required
+                                />
+                            </div>
+                        </div>
                         <input
                             type="text"
                             placeholder="Username"
@@ -173,6 +183,25 @@ export default function AuthOverlay() {
                             onChange={e => setPassword(e.target.value)}
                             required
                         />
+                        <div className="flex gap-2">
+                            <input
+                                type="text"
+                                placeholder="Mobile"
+                                className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                value={mobile}
+                                onChange={e => setMobile(e.target.value)}
+                            />
+                            <div className="flex-1 relative">
+                                <Calendar size={14} className="absolute left-2 top-3 text-gray-400 pointer-events-none" />
+                                <input
+                                    type="date"
+                                    placeholder="DOB"
+                                    className="w-full pl-7 pr-2 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    value={dob}
+                                    onChange={e => setDob(e.target.value)}
+                                />
+                            </div>
+                        </div>
 
                         <div className="flex items-center gap-2 mt-2">
                             <input

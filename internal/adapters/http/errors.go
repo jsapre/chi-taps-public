@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 )
 
@@ -21,4 +22,5 @@ func JSONError(w http.ResponseWriter, message string, code int) {
 		Status:  code,
 		Message: message,
 	})
+	slog.Error("JSONError", "message", message, "code", code)
 }
