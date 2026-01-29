@@ -49,6 +49,11 @@ type Verify2FARequest struct {
 	OTP    string `json:"otp"`
 }
 
+type VerifyEmailRequest struct {
+	Username string `json:"username"`
+	OTP      string `json:"otp"`
+}
+
 // Login handles the user login request and returns a JWT token or 2FA requirement.
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	_ = middleware.GetLogMetadataForOp(r.Context(), domain.LoginOp)
@@ -200,4 +205,23 @@ func (h *AuthHandler) UpdatePassword(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"status": "password updated"})
+}
+
+// VerifyEmail handles the email verification request.
+func (h *AuthHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+	_ = middleware.GetLogMetadataForOp(r.Context(), domain.VerifyEmailOp)
+
+	var req VerifyEmailRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		JSONError(w, "Invalid Request", http.StatusBadRequest)
+		return
+	}
+
+	if err := h.Service.VerifyEmail(req.Username, req.OTP); err != nil {
+		JSONError(w, "Verification Failed: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"status": "email verified"})
 }

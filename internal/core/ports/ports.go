@@ -43,6 +43,7 @@ type AuthService interface {
 	GetProfile(userID string) (*domain.User, error)
 	UpdateProfile(userID string, updates map[string]interface{}) error
 	UpdatePassword(userID, oldPassword, newPassword string) error
+	VerifyEmail(username, otp string) error
 }
 
 type NoteService interface {

@@ -11,7 +11,7 @@ interface ProfileModalProps {
 }
 
 export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
-    const { user, login } = useAuth();
+    const { user, login, verifyEmail } = useAuth();
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
@@ -22,6 +22,11 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     const [email, setEmail] = useState("");
     const [mobile, setMobile] = useState("");
     const [dob, setDob] = useState("");
+    const [isEmailVerified, setIsEmailVerified] = useState(true);
+
+    // Verification States
+    const [showVerifyInput, setShowVerifyInput] = useState(false);
+    const [otp, setOtp] = useState("");
 
     // Password States
     const [oldPassword, setOldPassword] = useState("");
@@ -37,6 +42,7 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                     setEmail(profileData.email || "");
                     setMobile(profileData.mobile || "");
                     setDob(profileData.dob || "");
+                    setIsEmailVerified(profileData.email_verified);
                     setMessage("");
                     setError("");
                 })
@@ -47,6 +53,25 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     }, [isOpen]);
 
     if (!isOpen || !user) return null;
+
+    const handleVerifyEmail = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setLoading(true);
+        setError("");
+        setMessage("");
+        try {
+            await verifyEmail(user.username, otp);
+            setIsEmailVerified(true);
+            setShowVerifyInput(false);
+            setMessage("Email verified successfully!");
+            // Update local user in context
+            if (user) login(localStorage.getItem("token") || "", { ...user, email_verified: true });
+        } catch (e: any) {
+            setError(e.message);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const handleUpdateProfile = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -140,15 +165,63 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                         </div>
                     </div>
                     <div>
-                        <label className="block text-xs font-semibold text-gray-500 mb-1">Email</label>
-                        <input
-                            type="email"
-                            value={email}
-                            onChange={e => setEmail(e.target.value)}
-                            className="w-full border rounded p-2 text-sm"
-                            required
-                        />
+                        <div className="flex justify-between items-center mb-1">
+                            <label className="block text-xs font-semibold text-gray-500">Email</label>
+                            {isEmailVerified ? (
+                                <span className="text-[10px] font-bold text-green-600 bg-green-50 px-1 rounded">VERIFIED</span>
+                            ) : (
+                                <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1 rounded">UNVERIFIED</span>
+                            )}
+                        </div>
+                        <div className="flex gap-2">
+                            <input
+                                type="email"
+                                value={email}
+                                onChange={e => setEmail(e.target.value)}
+                                className="flex-1 border rounded p-2 text-sm"
+                                required
+                            />
+                            {!isEmailVerified && !showVerifyInput && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowVerifyInput(true)}
+                                    className="bg-blue-600 text-white px-3 py-1 rounded text-xs font-bold hover:opacity-90"
+                                >
+                                    Verify
+                                </button>
+                            )}
+                        </div>
                     </div>
+
+                    {showVerifyInput && (
+                        <div className="bg-blue-50 p-3 rounded border border-blue-200">
+                            <label className="block text-xs font-semibold text-blue-700 mb-2">Enter OTP sent to your email</label>
+                            <div className="flex gap-2">
+                                <input
+                                    value={otp}
+                                    onChange={e => setOtp(e.target.value)}
+                                    placeholder="6-digit code"
+                                    className="flex-1 border rounded p-2 text-sm"
+                                    maxLength={6}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleVerifyEmail}
+                                    disabled={loading}
+                                    className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-bold hover:opacity-90"
+                                >
+                                    Confirm
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowVerifyInput(false)}
+                                    className="text-gray-500 text-xs"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </div>
+                    )}
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="block text-xs font-semibold text-gray-500 mb-1">Mobile</label>

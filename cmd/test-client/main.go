@@ -356,7 +356,19 @@ func prepareUsers(n int) []*User {
 				fmt.Printf("Failed to register  user %s:  error=%v\n", username, err)
 				return
 			}
-			defer resp1.Body.Close()
+			resp1.Body.Close()
+
+			// Automatic Email Verification
+			verifyBody, _ := json.Marshal(map[string]string{
+				"username": username,
+				"otp":      "112233", // Backend mock OTP
+			})
+			respV, err := http.Post(_baseURL+"/verify-email", "application/json", bytes.NewBuffer(verifyBody))
+			if err != nil || respV.StatusCode != http.StatusOK {
+				fmt.Printf("Failed to verify email for user %s:  error=%v\n", username, err)
+				return
+			}
+			respV.Body.Close()
 
 			// Login
 			loginBody, _ := json.Marshal(map[string]string{

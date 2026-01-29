@@ -10,6 +10,7 @@ interface User {
     first_name: string;
     last_name: string;
     email: string;
+    email_verified?: boolean;
     mobile?: string;
     dob?: string;
     quota_bytes?: number;
@@ -24,6 +25,7 @@ interface AuthContextType {
     logout: () => void;
     registerUser: (userData: any) => Promise<void>;
     loginUser: (credentials: any) => Promise<void>;
+    verifyEmail: (username: string, otp: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -95,11 +97,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const registerUser = async (userData: any) => {
         await api.post("/register", userData);
-        // Auto login? Or require separate login? Current app requires separate login.
+    };
+
+    const verifyEmail = async (username: string, otp: string) => {
+        await api.post("/verify-email", { username, otp });
+        // After verification, we don't necessarily have a token yet, 
+        // but we might want to refresh profile IF we are already logged in (for email change case)
+        if (token) {
+            const userData = await api.get<User>('/profile');
+            setUser(userData);
+            localStorage.setItem("user", JSON.stringify(userData));
+        }
     };
 
     return (
-        <AuthContext.Provider value={{ user, token, isLoading, login, logout, loginUser, registerUser }}>
+        <AuthContext.Provider value={{ user, token, isLoading, login, logout, loginUser, registerUser, verifyEmail }}>
             {children}
         </AuthContext.Provider>
     );

@@ -392,8 +392,8 @@ func (a *Adapter) CreateUser(user *domain.User, auth *domain.UserAuthState) erro
 			return err
 		}
 
-		queryAuth := `INSERT INTO user_auth_state (user_id, password_hash, encryption_secret, quota_bytes, used_bytes) VALUES (?, ?, ?, ?, ?)`
-		_, err = tx.Exec(queryAuth, user.ID, auth.PasswordHash, auth.EncryptionSecret, a.userQuota, 0)
+		queryAuth := `INSERT INTO user_auth_state (user_id, password_hash, encryption_secret, email_otp, email_otp_expiry, quota_bytes, used_bytes) VALUES (?, ?, ?, ?, ?, ?, ?)`
+		_, err = tx.Exec(queryAuth, user.ID, auth.PasswordHash, auth.EncryptionSecret, auth.EmailOTP, auth.EmailOTPExpiry, a.userQuota, 0)
 		if err != nil {
 			return err
 		}

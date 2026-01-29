@@ -97,6 +97,7 @@ func main() {
 	// Public Routes
 	mux.HandleFunc("/login", authHandler.Login)
 	mux.HandleFunc("/register", authHandler.Register)
+	mux.HandleFunc("/verify-email", authHandler.VerifyEmail)
 
 	// Middleware Chains
 	chain := func(h http.Handler) http.Handler {

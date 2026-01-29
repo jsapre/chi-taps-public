@@ -1,14 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
 import { X, User, Lock, Mail, Smartphone, Calendar, CheckCircle } from "lucide-react";
 
 export default function AuthOverlay() {
-    const { loginUser, registerUser, user } = useAuth();
+    const { loginUser, registerUser, verifyEmail, user } = useAuth();
     const [activeTab, setActiveTab] = useState<"login" | "register">("login");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+    const [showVerification, setShowVerification] = useState(false);
+    const [otp, setOtp] = useState("");
+    const [verificationUsername, setVerificationUsername] = useState("");
 
     // Form States
     const [username, setUsername] = useState("");
@@ -21,6 +25,25 @@ export default function AuthOverlay() {
     const [mobile, setMobile] = useState("");
     const [dob, setDob] = useState("");
     const [humanVerified, setHumanVerified] = useState(false);
+    const [captcha, setCaptcha] = useState({ q: "", a: 0 });
+    const [captchaInput, setCaptchaInput] = useState("");
+
+    const generateCaptcha = () => {
+        const a = Math.floor(Math.random() * 10) + 1;
+        const b = Math.floor(Math.random() * 10) + 1;
+        setCaptcha({ q: `${a} + ${b} = ?`, a: a + b });
+    };
+
+    useEffect(() => {
+        generateCaptcha();
+    }, []);
+
+    useEffect(() => {
+        setError("");
+        setCaptchaInput("");
+        setOtp("");
+        setShowVerification(false);
+    }, [activeTab]);
 
     if (user) return null; // Don't show if logged in
 
@@ -30,6 +53,28 @@ export default function AuthOverlay() {
         setLoading(true);
         try {
             await loginUser({ username, password });
+        } catch (err: any) {
+            if (err.message === "email not verified") {
+                setShowVerification(true);
+                setVerificationUsername(username);
+                setError("Please verify your email to continue.");
+            } else {
+                setError(err.message);
+            }
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleVerify = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError("");
+        setLoading(true);
+        try {
+            await verifyEmail(verificationUsername, otp);
+            alert("Email verified successfully! You can now login.");
+            setShowVerification(false);
+            setError("");
         } catch (err: any) {
             setError(err.message);
         } finally {
@@ -50,8 +95,9 @@ export default function AuthOverlay() {
             setError("Username can only contain letters, numbers, dots, dashes and underscores.");
             return;
         }
-        if (!humanVerified) {
-            setError("Please verify you are human.");
+        if (parseInt(captchaInput) !== captcha.a) {
+            setError("Human verification failed. Please check the sum.");
+            generateCaptcha();
             return;
         }
 
@@ -77,8 +123,8 @@ export default function AuthOverlay() {
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
-            <div className="bg-white p-8 rounded-lg shadow-xl w-[350px] max-w-[90%]">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div className="bg-white p-8 rounded-lg shadow-xl w-[400px] max-w-full max-h-[90vh] overflow-y-auto">
                 <h2 className="text-2xl font-bold text-[var(--primary)] text-center mb-6">ChiNotes</h2>
 
                 {/* Tabs */}
@@ -134,24 +180,55 @@ export default function AuthOverlay() {
                         >
                             {loading ? "Logging in..." : "Login"}
                         </button>
+
+                        {showVerification && (
+                            <div className="mt-6 p-4 bg-blue-50 rounded border border-blue-200">
+                                <h3 className="text-sm font-bold text-blue-800 mb-2">Email Verification</h3>
+                                <p className="text-xs text-blue-600 mb-3">Enter the 6-digit code sent to your email.</p>
+                                <div className="space-y-3">
+                                    <input
+                                        type="text"
+                                        placeholder="Verification Code"
+                                        className="w-full px-3 py-2 border border-blue-300 rounded focus:border-blue-500 focus:outline-none text-sm"
+                                        value={otp}
+                                        onChange={e => setOtp(e.target.value)}
+                                        maxLength={6}
+                                        required
+                                    />
+                                    <button
+                                        onClick={handleVerify}
+                                        disabled={loading}
+                                        className="w-full bg-blue-600 text-white py-2 rounded text-sm font-bold hover:bg-blue-700 transition-colors"
+                                    >
+                                        Verify Email
+                                    </button>
+                                    <button
+                                        onClick={() => setShowVerification(false)}
+                                        className="w-full text-xs text-blue-600 hover:underline"
+                                    >
+                                        Back to Login
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     </form>
                 ) : (
-                    <form onSubmit={handleRegister} className="space-y-3">
-                        <div className="flex gap-2">
-                            <div className="flex-1">
+                    <form onSubmit={handleRegister} className="space-y-4">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">First Name</label>
                                 <input
                                     type="text"
-                                    placeholder="First Name"
                                     className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
                                     value={firstName}
                                     onChange={e => setFirstName(e.target.value)}
                                     required
                                 />
                             </div>
-                            <div className="flex-1">
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Last Name</label>
                                 <input
                                     type="text"
-                                    placeholder="Last Name"
                                     className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
                                     value={lastName}
                                     onChange={e => setLastName(e.target.value)}
@@ -159,61 +236,67 @@ export default function AuthOverlay() {
                                 />
                             </div>
                         </div>
-                        <input
-                            type="text"
-                            placeholder="Username"
-                            className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                            value={username}
-                            onChange={e => setUsername(e.target.value)}
-                            required
-                        />
-                        <input
-                            type="email"
-                            placeholder="Email"
-                            className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                            value={email}
-                            onChange={e => setEmail(e.target.value)}
-                            required
-                        />
-                        <input
-                            type="password"
-                            placeholder="Password"
-                            className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                            value={password}
-                            onChange={e => setPassword(e.target.value)}
-                            required
-                        />
-                        <div className="flex gap-2">
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-500 mb-1">Username</label>
                             <input
                                 type="text"
-                                placeholder="Mobile"
-                                className="flex-1 px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
-                                value={mobile}
-                                onChange={e => setMobile(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                value={username}
+                                onChange={e => setUsername(e.target.value)}
+                                required
                             />
-                            <div className="flex-1 relative">
-                                <Calendar size={14} className="absolute left-2 top-3 text-gray-400 pointer-events-none" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-500 mb-1">Email</label>
+                            <input
+                                type="email"
+                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                value={email}
+                                onChange={e => setEmail(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-gray-500 mb-1">Password</label>
+                            <input
+                                type="password"
+                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                value={password}
+                                onChange={e => setPassword(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Mobile</label>
+                                <input
+                                    type="text"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    value={mobile}
+                                    onChange={e => setMobile(e.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-500 mb-1">Date of Birth</label>
                                 <input
                                     type="date"
-                                    placeholder="DOB"
-                                    className="w-full pl-7 pr-2 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
                                     value={dob}
                                     onChange={e => setDob(e.target.value)}
                                 />
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 mt-2">
+                        <div className="p-3 bg-gray-50 rounded border border-gray-200">
+                            <label className="block text-xs font-semibold text-gray-500 mb-2">Are you human? Solve: {captcha.q}</label>
                             <input
-                                type="checkbox"
-                                id="human-check"
-                                checked={humanVerified}
-                                onChange={e => setHumanVerified(e.target.checked)}
-                                className="cursor-pointer"
+                                type="number"
+                                placeholder="Answer"
+                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                value={captchaInput}
+                                onChange={e => setCaptchaInput(e.target.value)}
+                                required
                             />
-                            <label htmlFor="human-check" className="text-sm text-gray-600 cursor-pointer select-none">
-                                I am a human
-                            </label>
                         </div>
 
                         <button

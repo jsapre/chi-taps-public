@@ -26,7 +26,15 @@ async function request<T>(
     });
 
     if (!response.ok) {
-        if (response.status === 401) {
+        let errorMessage = 'Something went wrong';
+        try {
+            const errorData = await response.json();
+            errorMessage = errorData.message || errorData.error || errorMessage;
+        } catch {
+            // ignore
+        }
+
+        if (response.status === 401 && !endpoint.includes('/login') && !endpoint.includes('/register') && !endpoint.includes('/verify-email')) {
             if (typeof window !== 'undefined') {
                 localStorage.removeItem('token');
                 localStorage.removeItem('user');
@@ -34,13 +42,7 @@ async function request<T>(
             }
             throw new Error("Session expired. Please login again.");
         }
-        let errorMessage = 'Something went wrong';
-        try {
-            const errorData = await response.json();
-            errorMessage = errorData.message || errorMessage;
-        } catch {
-            // ignore
-        }
+
         throw new Error(errorMessage);
     }
 

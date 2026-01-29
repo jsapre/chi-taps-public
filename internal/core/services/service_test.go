@@ -97,12 +97,15 @@ func TestAuthService_Login(t *testing.T) {
 	repo := &MockUserRepository{users: make(map[string]*domain.User), auth: make(map[string]*domain.UserAuthState)}
 	svc := NewAuthService(repo, "secret", "masterkey")
 
-	_, _ = svc.Register(&domain.User{
+	user, _ := svc.Register(&domain.User{
 		Username:  "testuser",
 		FirstName: "Test",
 		LastName:  "User",
 		Email:     "test@example.com",
 	}, "password123", "human-verified")
+
+	// Must verify email before login
+	_ = svc.VerifyEmail(user.Username, "112233")
 
 	token, needs2FA, err := svc.Login("testuser", "password123")
 	if err != nil {

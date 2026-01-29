@@ -98,4 +98,5 @@ const (
 	RegisterOp       Operation = "REG_U"
 	GetProfileOp     Operation = "GET_PROF"
 	UpdateProfileOp  Operation = "UPD_PROF"
+	VerifyEmailOp    Operation = "VERIFY_EMAIL"
 )

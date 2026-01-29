@@ -53,6 +53,10 @@ func (s *AuthService) Login(username, password string) (string, bool, error) {
 		return "", false, errors.New("invalid credentials")
 	}
 
+	if !authData.EmailVerified {
+		return "", false, errors.New("email not verified")
+	}
+
 	if user.TwoFAEnabled {
 		// Generate OTP and return need for 2FA
 		otp := "123456" // Mock OTP
@@ -111,13 +115,26 @@ func (s *AuthService) Register(user *domain.User, password, humanToken string) (
 		return nil, err
 	}
 
+	// Generate Email OTP
+	emailOTP, err := auth.GenerateRandomHexStr(6)
+	if err != nil {
+		return nil, err
+	}
+	emailOTPExpiry := time.Now().Add(1 * time.Hour)
+
 	user.CreatedAt = time.Now()
 
 	authState := &domain.UserAuthState{
 		UserID:           user.ID,
 		PasswordHash:     string(hash),
 		EncryptionSecret: base64.StdEncoding.EncodeToString(encryptionSecret),
+		EmailOTP:         emailOTP,
+		EmailOTPExpiry:   emailOTPExpiry,
+		EmailVerified:    false,
 	}
+
+	// Log OTP for dev
+	slog.Info("Registration Email OTP", "username", user.Username, "otp", emailOTP)
 
 	if err := s.repo.CreateUser(user, authState); err != nil {
 		return nil, err
@@ -166,7 +183,6 @@ func (s *AuthService) UpdateProfile(userID string, updates map[string]interface{
 	}
 
 	emailChanged := false
-	mobileChanged := false
 
 	if v, ok := updates["first_name"]; ok {
 		user.FirstName = v.(string)
@@ -185,7 +201,6 @@ func (s *AuthService) UpdateProfile(userID string, updates map[string]interface{
 		if user.Mobile != v.(string) {
 			user.Mobile = v.(string)
 			user.MobileVerified = false
-			mobileChanged = true
 		}
 	}
 	if v, ok := updates["dob"]; ok {
@@ -196,16 +211,59 @@ func (s *AuthService) UpdateProfile(userID string, updates map[string]interface{
 		return err
 	}
 
-	// Also update user_auth_state verified status if changed
-	if emailChanged || mobileChanged {
+	// Also update user_auth_state verified status and generate OTP if email changed
+	if emailChanged {
 		authData, err := s.repo.GetAuthState(userID)
 		if err == nil && authData != nil {
-			// This is a bit of a hack since UpdateAuthState doesn't explicitly have these fields in its query in SQLite adapter yet
-			// Wait, let's look at UpdateAuthState in sqlite.go
-			// It doesn't update email_verified/mobile_verified!
-			// I need to update UpdateAuthState in sqlite.go too.
+			authData.EmailVerified = false
+			authData.EmailOTP, err = auth.GenerateRandomHexStr(6)
+			if err != nil {
+				return err
+			}
+			authData.EmailOTPExpiry = time.Now().Add(1 * time.Hour)
+			_ = s.repo.UpdateAuthState(authData)
+			slog.Info("Email change OTP", "userID", userID, "otp", authData.EmailOTP)
 		}
 	}
+
+	return nil
+}
+
+// VerifyEmail verifies the user's email using an OTP.
+func (s *AuthService) VerifyEmail(username, otp string) error {
+	user, err := s.repo.GetByUsername(username)
+	if err != nil {
+		return err
+	}
+	if user == nil {
+		return errors.New("user not found")
+	}
+
+	authData, err := s.repo.GetAuthState(user.ID)
+	if err != nil {
+		return err
+	}
+	if authData == nil {
+		return errors.New("auth data not found")
+	}
+
+	if authData.EmailOTP != otp {
+		return errors.New("invalid verification code")
+	}
+
+	if time.Now().After(authData.EmailOTPExpiry) {
+		return errors.New("verification code expired")
+	}
+
+	authData.EmailVerified = true
+	authData.EmailOTP = "" // Clear used OTP
+	if err := s.repo.UpdateAuthState(authData); err != nil {
+		return err
+	}
+
+	// Also update users table for consistency
+	user.EmailVerified = true
+	_ = s.repo.UpdateUser(user)
 
 	return nil
 }

@@ -6,10 +6,25 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 
 	"golang.org/x/crypto/pbkdf2"
 )
+
+// GenerateRandomHexStr returns crypto random hex string of length n
+// It will return an error if the system's secure random
+// number generator fails to function correctly, in which
+// case the caller should not continue.
+func GenerateRandomHexStr(n int) (string, error) {
+	l := (n + n%2) / 2
+	b := make([]byte, l)
+	_, err := rand.Read(b)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%X", b)[:n], nil
+}
 
 // Encrypt encrypts plaintext using the given key (AES-256-GCM).
 // Returns the raw encrypted bytes (nonce + ciphertext + tag).
