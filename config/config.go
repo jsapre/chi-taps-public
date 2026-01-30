@@ -50,9 +50,9 @@ func loadConfig() (*Config, error) {
 	cfg := &Config{
 		Port:                 "8080",
 		JWTSecret:            "default-secret-do-not-use-in-prod",
-		JWTTokenDurationMins: 2 * 60,
-		RateLimitReq:         10,
-		RateLimitBur:         20,
+		JWTTokenDurationMins: 60,
+		RateLimitReq:         5,
+		RateLimitBur:         10,
 		DBPaths:              []string{"data/shard1.db", "data/shard2.db", "data/shard3.db"},
 		LogFile:              "logs/app.log",
 		LogMaxSize:           10,
@@ -92,9 +92,19 @@ func loadConfig() (*Config, error) {
 			cfg.UserQuota = val
 		}
 	}
+	if req := os.Getenv("JWT_TOKEN_DURATION_MINUTES"); req != "" {
+		if val, err := strconv.Atoi(req); err == nil {
+			cfg.JWTTokenDurationMins = val
+		}
+	}
 	if req := os.Getenv("RATE_LIMIT_REQ"); req != "" {
 		if val, err := strconv.Atoi(req); err == nil {
 			cfg.RateLimitReq = val
+		}
+	}
+	if req := os.Getenv("RATE_LIMIT_BUR"); req != "" {
+		if val, err := strconv.Atoi(req); err == nil {
+			cfg.RateLimitBur = val
 		}
 	}
 
