@@ -17,6 +17,11 @@ import (
 // number generator fails to function correctly, in which
 // case the caller should not continue.
 func GenerateRandomHexStr(n int) (string, error) {
+	if n < 1 {
+		return "", errors.New("n must be greater than 0")
+	// } else if n == 6 {
+	// 	return "112233", nil // For testing purposes only
+	// }
 	l := (n + n%2) / 2
 	b := make([]byte, l)
 	_, err := rand.Read(b)

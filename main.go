@@ -157,7 +157,11 @@ func main() {
 	profileMux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			authHandler.GetProfile(w, r)
+			if r.URL.Path == "/profile/quota" || r.URL.Path == "/profile/quota/" {
+				authHandler.GetQuota(w, r)
+			} else {
+				authHandler.GetProfile(w, r)
+			}
 		case http.MethodPatch:
 			authHandler.UpdateProfile(w, r)
 		default:
@@ -178,6 +182,7 @@ func main() {
 	mux.Handle("/folders", chain(foldersMux))
 	mux.Handle("/folders/", chain(foldersMux))
 	mux.Handle("/profile", chain(profileMux))
+	mux.Handle("/profile/", chain(profileMux))
 	mux.Handle("/password", chain(passwordMux))
 
 	// Serve Static Files

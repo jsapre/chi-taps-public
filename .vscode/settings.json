@@ -3,5 +3,11 @@
     "go.testFlags": [
         "-tags",
         "fts5"
-    ]
+    ],
+    "explorer.autoRevealExclude": {
+        "**/.git": true
+    },
+    "search.exclude": {
+        "**/.git": true
+    }
 }

@@ -142,7 +142,7 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
     };
 
     return (
-        <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm h-fit min-h-[300px]">
+        <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm min-h-full">
             <div className="border-b border-[var(--border)] pb-4 mb-4 flex justify-between items-start">
                 <div className="flex-1 mr-4">
                     <input

@@ -11,7 +11,7 @@ type SidebarProps = {
     selectedFolderId: string | null;
     selectedNoteId: string | null;
     onSelectFolder: (id: string | null) => void;
-    onSelectNote: (note: Note) => void;
+    onSelectNote: (note: Note | null) => void;
     onNewNote: () => void;
     onUpload: (file: File) => Promise<void>;
     onCreateFolder: (name: string) => Promise<void>;
@@ -50,7 +50,7 @@ export default function Sidebar({
     useEffect(() => {
         if (!user) return;
         api.get<Folder[]>('/folders').then(data => setFolders(data || [])).catch(console.error);
-        api.get<any>('/profile').then(data => {
+        api.get<any>('/profile/quota').then(data => {
             if (data) {
                 setQuotaInfo({
                     used: data.used_bytes || 0,
@@ -114,13 +114,23 @@ export default function Sidebar({
         const newName = prompt("Enter new folder name:", oldName);
         if (newName && newName !== oldName) {
             // Optimistic update
+            const originalFolders = [...folders];
             setFolders(prev => prev.map(f => f.id === id ? { ...f, name: newName } : f));
-            await onRenameFolder(id, newName);
+            try {
+                await onRenameFolder(id, newName);
+            } catch (e) {
+                // Revert optimistic update on 409 or any error
+                setFolders(originalFolders);
+            }
         }
     }
 
     const toggleNoteSelection = (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
+        // If we are checking a box (adding to selection), clear the editor
+        if (!selectedNoteIds.includes(id)) {
+            onSelectNote(null);
+        }
         setSelectedNoteIds(prev =>
             prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
         );
@@ -203,7 +213,10 @@ export default function Sidebar({
                 </div>
                 <ul className="flex-1 overflow-y-auto list-none">
                     <li
-                        onClick={() => onSelectFolder(null)}
+                        onClick={() => {
+                            setSelectedNoteIds([]);
+                            onSelectFolder(null);
+                        }}
                         className={`p-3 border-b border-[var(--border)] cursor-pointer font-medium transition-colors ${selectedFolderId === null ? 'bg-[var(--selected)] border-l-4 border-l-[var(--primary)]' : 'hover:bg-[var(--hover)]'}`}
                     >
                         <span className={selectedFolderId === null ? 'text-[var(--primary)]' : ''}>All Notes</span>
@@ -212,7 +225,10 @@ export default function Sidebar({
                     {folders.map(folder => (
                         <li
                             key={folder.id}
-                            onClick={() => onSelectFolder(folder.id)}
+                            onClick={() => {
+                                setSelectedNoteIds([]);
+                                onSelectFolder(folder.id);
+                            }}
                             className={`p-3 border-b border-[var(--border)] cursor-pointer flex justify-between group transition-colors ${selectedFolderId === folder.id ? 'bg-[var(--selected)] border-l-4 border-l-[var(--primary)]' : 'hover:bg-[var(--hover)]'}`}
                         >
                             <span className={selectedFolderId === folder.id ? 'text-[var(--primary)]' : ''}>{folder.name}</span>
@@ -304,49 +320,63 @@ export default function Sidebar({
                     ) : (
                         <>
                             {/* Search Input */}
-                            <div className="flex gap-2 relative">
-                                <input
-                                    value={searchQuery}
-                                    onChange={e => setSearchQuery(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
-                                    placeholder="Full Text Search..."
-                                    className="pl-8 pr-8 py-1 text-sm border rounded flex-1 focus:border-[var(--primary)] outline-none"
-                                />
-                                <Search size={14} className="absolute left-2 top-2 text-gray-400" />
-                                {(searchQuery || keywordSearch || startDate || endDate) && (
-                                    <button
-                                        onClick={clearSearch}
-                                        className="absolute right-2 top-1.5 text-gray-400 hover:text-gray-600"
-                                    >
-                                        <span className="text-xs">✕</span>
-                                    </button>
-                                )}
+                            <div className="flex flex-col gap-1">
+                                <label htmlFor="fts-search" className="text-[10px] font-bold text-gray-500 uppercase">Full Text Search</label>
+                                <div className="flex gap-2 relative">
+                                    <input
+                                        id="fts-search"
+                                        value={searchQuery}
+                                        onChange={e => setSearchQuery(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
+                                        placeholder="Search content..."
+                                        className="pl-8 pr-8 py-1 text-sm border rounded flex-1 focus:border-[var(--primary)] outline-none"
+                                    />
+                                    <Search size={14} className="absolute left-2 top-2 text-gray-400" />
+                                    {(searchQuery || keywordSearch || startDate || endDate) && (
+                                        <button
+                                            onClick={clearSearch}
+                                            className="absolute right-2 top-1.5 text-gray-400 hover:text-gray-600"
+                                        >
+                                            <span className="text-xs">✕</span>
+                                        </button>
+                                    )}
+                                </div>
                             </div>
 
                             {/* Advanced Search Filters */}
                             {showAdvancedSearch && (
                                 <div className="flex flex-col gap-2 p-2 bg-gray-50 rounded border">
-                                    <input
-                                        value={keywordSearch}
-                                        onChange={e => setKeywordSearch(e.target.value)}
-                                        placeholder="Keywords..."
-                                        className="px-2 py-1 text-xs border rounded"
-                                    />
-                                    <div className="flex gap-1">
+                                    <div className="flex flex-col gap-1">
+                                        <label htmlFor="keyword-search" className="text-[10px] font-bold text-gray-500 uppercase">Keywords</label>
                                         <input
-                                            type="date"
-                                            value={startDate}
-                                            onChange={e => setStartDate(e.target.value)}
-                                            className="flex-1 px-2 py-1 text-xs border rounded"
-                                            placeholder="Start Date"
+                                            id="keyword-search"
+                                            value={keywordSearch}
+                                            onChange={e => setKeywordSearch(e.target.value)}
+                                            placeholder="Comma separated..."
+                                            className="px-2 py-1 text-xs border rounded"
                                         />
-                                        <input
-                                            type="date"
-                                            value={endDate}
-                                            onChange={e => setEndDate(e.target.value)}
-                                            className="flex-1 px-2 py-1 text-xs border rounded"
-                                            placeholder="End Date"
-                                        />
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <div className="flex-1 flex flex-col gap-1">
+                                            <label htmlFor="start-date" className="text-[10px] font-bold text-gray-500 uppercase">From</label>
+                                            <input
+                                                id="start-date"
+                                                type="date"
+                                                value={startDate}
+                                                onChange={e => setStartDate(e.target.value)}
+                                                className="w-full px-2 py-1 text-xs border rounded"
+                                            />
+                                        </div>
+                                        <div className="flex-1 flex flex-col gap-1">
+                                            <label htmlFor="end-date" className="text-[10px] font-bold text-gray-500 uppercase">To</label>
+                                            <input
+                                                id="end-date"
+                                                type="date"
+                                                value={endDate}
+                                                onChange={e => setEndDate(e.target.value)}
+                                                className="w-full px-2 py-1 text-xs border rounded"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
                             )}
@@ -405,12 +435,16 @@ export default function Sidebar({
                     {notes.map(note => (
                         <li
                             key={note.id}
-                            onClick={() => onSelectNote(note)}
+                            onClick={() => {
+                                setSelectedNoteIds([]); // Clear selection when opening a note
+                                onSelectNote(note);
+                            }}
                             className={`p-3 border-b border-[var(--border)] cursor-pointer transition-colors flex gap-2 items-start ${selectedNoteId === note.id ? 'bg-[var(--selected)]' : 'hover:bg-[var(--hover)]'}`}
                         >
                             <input
                                 type="checkbox"
                                 checked={selectedNoteIds.includes(note.id)}
+                                onClick={(e) => e.stopPropagation()}
                                 onChange={(e) => toggleNoteSelection(e as any, note.id)}
                                 className="mt-1.5 cursor-pointer"
                             />

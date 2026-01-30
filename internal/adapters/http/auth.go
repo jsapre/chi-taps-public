@@ -151,6 +151,24 @@ func (h *AuthHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(user)
 }
 
+// GetQuota handles the request to get the user's storage quota usage.
+func (h *AuthHandler) GetQuota(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	meta := middleware.GetLogMetadataForOp(ctx, domain.GetProfileOp)
+
+	user, err := h.Service.GetProfile(meta.UserID)
+	if err != nil {
+		JSONError(w, "Failed to get quota", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]int64{
+		"used_bytes":  user.UsedBytes,
+		"quota_bytes": user.QuotaBytes,
+	})
+}
+
 // UpdateProfile handles the request to update the user's profile.
 func (h *AuthHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()

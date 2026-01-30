@@ -22,8 +22,8 @@ export default function Home() {
     setIsDirty(false);
   };
 
-  const handleSelectNote = (note: Note) => {
-    if (isDirty && note.id !== selectedNote?.id && !confirm("Unsaved changes will be lost. Continue?")) {
+  const handleSelectNote = (note: Note | null) => {
+    if (isDirty && note?.id !== selectedNote?.id && !confirm("Unsaved changes will be lost. Continue?")) {
       return;
     }
     setSelectedNote(note);
@@ -95,6 +95,9 @@ export default function Home() {
 
   const handleBulkDelete = async (ids: string[]) => {
     await api.post('/notes/bulk-delete', { note_ids: ids });
+    if (selectedNote && ids.includes(selectedNote.id)) {
+      setSelectedNote(null);
+    }
     setRefreshKey(prev => prev + 1);
   }
 

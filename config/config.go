@@ -61,7 +61,7 @@ func loadConfig() (*Config, error) {
 		LogCompress:          true,
 		MasterKey:            "super-secret-master-key-32-chars-",
 		LogLevel:             "info",
-		UserQuota:            1048576, // Default 5MB
+		UserQuota:            1048576, // Default 1MB
 	}
 
 	// Try to read config.json
