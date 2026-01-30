@@ -24,8 +24,8 @@ type Config struct {
 	LogMaxBackups        int      `json:"log_max_backups"`
 	LogMaxAge            int      `json:"log_max_age_days"`
 	LogCompress          bool     `json:"log_compress"`
-	MasterKey            string   `json:"master_key"`
 	LogLevel             string   `json:"log_level"`
+	MasterKey            string   `json:"master_key"` // 32 chars
 	UserQuota            int64    `json:"user_quota"`
 }
 
@@ -47,23 +47,10 @@ func loadConfig() (*Config, error) {
 	_ = godotenv.Load()
 
 	// Default Config
-	cfg := &Config{
-		Port:                 "8080",
-		JWTSecret:            "default-secret-do-not-use-in-prod",
-		JWTTokenDurationMins: 60,
-		RateLimitReq:         5,
-		RateLimitBur:         10,
-		DBPaths:              []string{"data/shard1.db", "data/shard2.db", "data/shard3.db"},
-		LogFile:              "logs/app.log",
-		LogMaxSize:           10,
-		LogMaxBackups:        5,
-		LogMaxAge:            30,
-		LogCompress:          true,
-		MasterKey:            "super-secret-master-key-32-chars-",
-		LogLevel:             "info",
-		UserQuota:            1048576, // Default 1MB
+	cfg := &Config{}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
 	}
-
 	// Try to read config.json
 	file, err := os.Open("config.json")
 	if err == nil {
@@ -121,4 +108,47 @@ func loadConfig() (*Config, error) {
 
 func GetConfig() Config {
 	return *_cfg
+}
+
+func (c *Config) Validate() error {
+	if c.Port == "" {
+		return fmt.Errorf("env: PORT is required")
+	}
+	if c.JWTSecret == "" {
+		return fmt.Errorf("env: JWT_SECRET is required")
+	}
+	if c.MasterKey == "" {
+		return fmt.Errorf("env: MASTER_KEY is required")
+	}
+	if c.UserQuota == 0 {
+		return fmt.Errorf("env: USER_QUOTA is required")
+	}
+	if c.JWTTokenDurationMins == 0 {
+		return fmt.Errorf("env: JWT_TOKEN_DURATION_MINUTES is required")
+	}
+	if c.RateLimitReq == 0 {
+		return fmt.Errorf("env: RATE_LIMIT_REQ is required")
+	}
+	if c.RateLimitBur == 0 {
+		return fmt.Errorf("env: RATE_LIMIT_BUR is required")
+	}
+	if c.LogFile == "" {
+		return fmt.Errorf("config: log_file is required")
+	}
+	if c.LogMaxSize == 0 {
+		return fmt.Errorf("config: log_max_size_mb is required")
+	}
+	if c.LogMaxBackups == 0 {
+		return fmt.Errorf("config: log_max_backups is required")
+	}
+	if c.LogMaxAge == 0 {
+		return fmt.Errorf("config: log_max_age_days is required")
+	}
+	if c.LogLevel == "" {
+		return fmt.Errorf("config: log_level is required")
+	}
+	if len(c.DBPaths) == 0 {
+		return fmt.Errorf("config: db_paths is required")
+	}
+	return nil
 }
