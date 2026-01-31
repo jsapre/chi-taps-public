@@ -48,9 +48,7 @@ func loadConfig() (*Config, error) {
 
 	// Default Config
 	cfg := &Config{}
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
+
 	// Try to read config.json
 	file, err := os.Open("config.json")
 	if err == nil {
@@ -101,6 +99,11 @@ func loadConfig() (*Config, error) {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return nil, fmt.Errorf("failed to create directory for db %s: %w", path, err)
 		}
+	}
+
+	// Validate config
+	if err := cfg.Validate(); err != nil {
+		return nil, err
 	}
 
 	return cfg, nil
