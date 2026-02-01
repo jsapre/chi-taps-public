@@ -34,7 +34,7 @@ async function request<T>(
             // ignore
         }
 
-        if (response.status === 401 && !endpoint.includes('/login') && !endpoint.includes('/register') && !endpoint.includes('/verify-email')) {
+        if (response.status === 401 && !endpoint.includes('/login') && !endpoint.includes('/register') && !endpoint.includes('/verify-email') && !endpoint.includes('/password')) {
             if (typeof window !== 'undefined') {
                 localStorage.removeItem('token');
                 localStorage.removeItem('user');
