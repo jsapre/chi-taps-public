@@ -1,7 +1,10 @@
 .PHONY: run build build-all bundle clean
 
+# Need to check if GO_SRC_TAR and UI_SRC_TAR and other variables are set
+GO_SRC_TAR=chinotes_go_src.tar.gz
+UI_SRC_TAR=chinotes_ui_src.tar.gz
 BINARY_NAME=server
-CLIENT_BINARY_NAME=client
+CLIENT_BINARY_NAME=client	
 BUILD_DIR=build
 DIST_DIR=dist
 LOCAL_DEPLOYMENT_DIR ?= ~/projects/temp/deployment_2026
@@ -36,6 +39,17 @@ bundle: build
 	mkdir -p $(DIST_DIR)/data
 	tar -czvf release.tar.gz -C $(DIST_DIR) .
 	@echo "Bundle created: release.tar.gz"
+
+tar-go-src:
+	tar -czvf $(GO_SRC_TAR) go.mod go.sum .env main.go config.json internal/ cmd/ config/ scripts/
+	@echo "Source tar created: $(GO_SRC_TAR)"
+
+tar-ui-src:
+	tar -czvf $(UI_SRC_TAR) chi-notes-next/app chi-notes-next/components chi-notes-next/context chi-notes-next/lib \
+	chi-notes-next/public chi-notes-next/eslint.config.mjs chi-notes-next/next.config.ts \
+	chi-notes-next/package-lock.json chi-notes-next/package.json chi-notes-next/postcss.config.mjs \
+	chi-notes-next/tsconfig.json	
+	@echo "UI source tar created: $(UI_SRC_TAR)"
 
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR) $(BINARY_NAME) release.tar.gz
