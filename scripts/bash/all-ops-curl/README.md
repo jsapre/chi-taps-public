@@ -216,19 +216,19 @@ chmod +x *.sh
 ./01_register.sh
 
 # 2. Get OTP from logs
-OTP=$(grep -o -e '"username":"testuser","otp":"[0-9A-F]*"' logs/app.log | cut -d'"' -f8)
+OTP=$(grep -o -e '"username":"testuser","otp":"[0-9A-F]*"' logs/app.log | tail -1 | cut -d'"' -f8)
 
 # 3. Verify email
 ./02_verify_email.sh $OTP
 
 # 4. Login and export token
-export JWT_TOKEN=$(./03_login.sh | grep -o '"token":"[^"]*' | cut -d'"' -f4)
+export JWT_TOKEN=$(./03_login.sh | grep -o '"token":"[^"]*' | tail -1 | cut -d'"' -f4)
 
 # 5. Create folder and export ID
-export FOLDER_ID=$(./08_create_folder.sh | grep -o '"id":"[^"]*' | cut -d'"' -f4)
+export FOLDER_ID=$(./08_create_folder.sh | grep -o '"id":"[^"]*' | tail -1 | cut -d'"' -f4)
 
 # 6. Create note and export ID
-export NOTE_ID=$(./12_create_note.sh | grep -o '"id":"[^"]*' | cut -d'"' -f4)
+export NOTE_ID=$(./12_create_note.sh | grep -o '"id":"[^"]*' | tail -1 | cut -d'"' -f4)
 
 # 7. Run any other operations
 ./04_get_profile.sh
