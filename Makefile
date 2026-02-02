@@ -17,7 +17,7 @@ run:
 	go run -tags fts5 main.go
 
 build:
-	go build -tags fts5 -o $(BINARY_NAME) main.go
+	CGO_ENABLED=0 go build -tags fts5 -o $(BINARY_NAME) main.go
 
 build-client:
 	go build -o $(CLIENT_BINARY_NAME) ./cmd/client
@@ -41,14 +41,32 @@ bundle: build
 	@echo "Bundle created: release.tar.gz"
 
 tar-go-src:
-	tar -czvf $(GO_SRC_TAR) go.mod go.sum .env main.go config.json internal/ cmd/ config/ scripts/
+	tar -czvf $(GO_SRC_TAR) \
+	go.mod \
+	go.sum \
+	.env \
+	main.go \
+	config.json \
+	internal/ \
+	cmd/ \
+	config/ \
+	scripts/
 	@echo "Source tar created: $(GO_SRC_TAR)"
 
 tar-ui-src:
-	tar -czvf $(UI_SRC_TAR) chi-notes-next/app chi-notes-next/components chi-notes-next/context chi-notes-next/lib \
-	chi-notes-next/public chi-notes-next/eslint.config.mjs chi-notes-next/next.config.ts \
-	chi-notes-next/package-lock.json chi-notes-next/package.json chi-notes-next/postcss.config.mjs \
-	chi-notes-next/tsconfig.json	
+	tar -czvf $(UI_SRC_TAR) \
+	chi-notes-next/app \
+	chi-notes-next/components \
+	chi-notes-next/context \
+	chi-notes-next/lib \
+	chi-notes-next/public \
+	chi-notes-next/eslint.config.mjs \
+	chi-notes-next/next.config.ts \
+	chi-notes-next/next-env.d.ts \
+	chi-notes-next/package-lock.json \
+	chi-notes-next/package.json \
+	chi-notes-next/postcss.config.mjs \
+	chi-notes-next/tsconfig.json
 	@echo "UI source tar created: $(UI_SRC_TAR)"
 
 clean:

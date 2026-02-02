@@ -15,7 +15,8 @@ import (
 
 	// "tnchi.com/goweb/internal/core/ports" // This package implements ports
 
-	_ "github.com/mattn/go-sqlite3"
+	// //  _ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
 
 var UserShardCache map[string]*Shard = make(map[string]*Shard)
@@ -84,8 +85,18 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 		// _journal_size_limit=8388608: Limit WAL size to 8MB when idle
 		// _cache_size=-2000: Cache 2000 pages (~8MB per shard)
 		// _foreign_keys=on: Ensure FK constraints are enforced on every connection
-		dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_journal_size_limit=8388608&_cache_size=-2000&_busy_timeout=5000&_foreign_keys=on&_recursive_triggers=on", path)
-		db, err := sql.Open("sqlite3", dsn)
+		// dsn := fmt.Sprintf("%s?_journal_mode=WAL&_synchronous=NORMAL&_journal_size_limit=8388608&_cache_size=-2000&_busy_timeout=5000&_foreign_keys=on&_recursive_triggers=on", path)
+		// modernc.org/sqlite specific dsn
+		dsn := path + "?_pragma=journal_mode(WAL)" +
+			"&_pragma=synchronous(NORMAL)" +
+			"&_pragma=journal_size_limit(8388608)" +
+			"&_pragma=cache_size(-2000)" +
+			"&_pragma=busy_timeout(5000)" +
+			"&_pragma=foreign_keys(ON)" +
+			"&_pragma=recursive_triggers(ON)"
+
+		// db, err := sql.Open("sqlite3", dsn) // github.com/mattn/go-sqlite3
+		db, err := sql.Open("sqlite", dsn) // modernc.org/sqlite setting
 		if err != nil {
 			return nil, fmt.Errorf("failed to open db %s: %w", path, err)
 		}
@@ -93,7 +104,11 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 		if err := db.Ping(); err != nil {
 			return nil, fmt.Errorf("failed to ping db %s: %w", path, err)
 		}
-
+		// modernc.org/sqlite doesn't support _recursive_triggers=on
+		// start modernc.org/sqlite specific settings
+		// db.SetMaxOpenConns(1)
+		// db.SetMaxIdleConns(5)
+		// end modernc.org/sqlite specific settings
 		shards = append(shards, &Shard{
 			ReadDB: db,
 			Worker: NewShardWorker(200),
