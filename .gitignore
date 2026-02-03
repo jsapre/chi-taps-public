@@ -2,7 +2,7 @@
 main
 bin/
 /client
-server-linux-amd64
+*linux-amd64
 server
 goweb
 dist/
