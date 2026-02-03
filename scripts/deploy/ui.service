@@ -1,0 +1,17 @@
+[Unit]
+Description=Chi Notes Next.js UI
+After=network.target
+
+[Service]
+Type=simple
+User=ec2-user
+WorkingDirectory=/home/ec2-user/chi-notes/chi-notes-next
+ExecStart=/usr/bin/npm run start
+Restart=always
+RestartSec=5
+Environment=PORT=3000
+StandardOutput=append:/home/ec2-user/chi-notes/logs/ui.log
+StandardError=append:/home/ec2-user/chi-notes/logs/ui.log
+
+[Install]
+WantedBy=multi-user.target

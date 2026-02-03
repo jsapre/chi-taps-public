@@ -19,6 +19,9 @@ run:
 build:
 	CGO_ENABLED=0 go build -tags fts5 -o $(BINARY_NAME) main.go
 
+build-linux:
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags fts5 -o chi-notes-server-linux-amd64 main.go
+
 build-client:
 	go build -o $(CLIENT_BINARY_NAME) ./cmd/client
 
@@ -68,6 +71,10 @@ tar-ui-src:
 	chi-notes-next/postcss.config.mjs \
 	chi-notes-next/tsconfig.json
 	@echo "UI source tar created: $(UI_SRC_TAR)"
+
+tar-all-linux: build-linux tar-ui-src
+	tar -czvf deployment-payload.tar.gz chi-notes-server-linux-amd64 config.json .env $(UI_SRC_TAR) scripts/deploy/
+	@echo "Linux deployment payload created: deployment-payload.tar.gz"
 
 clean:
 	rm -rf $(BUILD_DIR) $(DIST_DIR) $(BINARY_NAME) release.tar.gz

@@ -1,0 +1,17 @@
+[Unit]
+Description=Chi Notes Go API
+After=network.target
+
+[Service]
+Type=simple
+User=ec2-user
+WorkingDirectory=/home/ec2-user/chi-notes
+ExecStart=/home/ec2-user/chi-notes/chi-notes-server-linux-amd64
+Restart=always
+RestartSec=5
+Environment=PORT=8080
+StandardOutput=append:/home/ec2-user/chi-notes/logs/app.log
+StandardError=append:/home/ec2-user/chi-notes/logs/app.log
+
+[Install]
+WantedBy=multi-user.target
