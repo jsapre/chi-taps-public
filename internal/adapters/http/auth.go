@@ -154,7 +154,7 @@ func (h *AuthHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 // GetQuota handles the request to get the user's storage quota usage.
 func (h *AuthHandler) GetQuota(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	meta := middleware.GetLogMetadataForOp(ctx, domain.GetProfileOp)
+	meta := middleware.GetLogMetadataForOp(ctx, domain.GetQuotaOp)
 
 	user, err := h.Service.GetProfile(meta.UserID)
 	if err != nil {

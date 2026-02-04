@@ -177,6 +177,7 @@ func main() {
 		}
 	})
 
+	// Protected Routes
 	mux.Handle("/notes", chain(notesMux))
 	mux.Handle("/notes/", chain(notesMux))
 	mux.Handle("/folders", chain(foldersMux))
@@ -185,17 +186,19 @@ func main() {
 	mux.Handle("/profile/", chain(profileMux))
 	mux.Handle("/password", chain(passwordMux))
 
-	// Serve Static Files
-	fs := http.FileServer(http.Dir("web"))
-	mux.Handle("/", fs)
+	// Serve Static Files - disabled for now
+	// fs := http.FileServer(http.Dir("web"))
+	// mux.Handle("/", fs)
 
 	// 6. Start Server
 	server := &http.Server{
-		Addr:         ":" + cfg.Port,
-		Handler:      middleware.Logger(mux), // Logger wraps everything
+		Addr:         "127.0.0.1:" + cfg.Port, // Listen only on localhost so that Nginx can proxy to it
+		Handler:      middleware.Logger(mux),  // Logger wraps everything
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 10 * time.Second,
 	}
+	// Start rate limit clients cleanup daemon
+	middleware.StartRateLimitClientsCleanupDaemon()
 
 	slog.Info("Server starting...", "port", cfg.Port)
 	if err := server.ListenAndServe(); err != nil {

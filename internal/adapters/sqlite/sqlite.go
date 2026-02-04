@@ -104,11 +104,6 @@ func NewAdapter(cfg *config.Config) (*Adapter, error) {
 		if err := db.Ping(); err != nil {
 			return nil, fmt.Errorf("failed to ping db %s: %w", path, err)
 		}
-		// modernc.org/sqlite doesn't support _recursive_triggers=on
-		// start modernc.org/sqlite specific settings
-		// db.SetMaxOpenConns(1)
-		// db.SetMaxIdleConns(5)
-		// end modernc.org/sqlite specific settings
 		shards = append(shards, &Shard{
 			ReadDB: db,
 			Worker: NewShardWorker(200),

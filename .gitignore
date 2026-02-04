@@ -19,4 +19,5 @@ data/
 **/logs/
 **/*.log
 config.json
+cloud-setup/
 

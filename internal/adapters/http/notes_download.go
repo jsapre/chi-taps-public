@@ -12,7 +12,7 @@ import (
 // DownloadNote handles binary note downloads
 func (h *NoteHandler) DownloadNote(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	meta := middleware.GetLogMetadataForOp(ctx, domain.GetNoteOp)
+	meta := middleware.GetLogMetadataForOp(ctx, domain.DownloadNoteOp)
 	path := r.URL.Path
 	parts := strings.Split(path, "/")
 

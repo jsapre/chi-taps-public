@@ -88,7 +88,9 @@ func Logger(next http.Handler) http.Handler {
 		fields = appendOnlyIfNotEmpty(fields, "folder_id", meta.FolderID)
 		fields = appendOnlyIfNotEmpty(fields, "note_id", meta.NoteID)
 		fields = append(fields, "req_id", reqID)
-		fields = appendOnlyIfNotEmpty(fields, "client_ip", r.RemoteAddr)
+		fields = appendOnlyIfNotEmpty(fields, "client_addr", r.RemoteAddr)
+		fields = appendOnlyIfNotEmpty(fields, "real_ip", r.Header.Get("X-Real-IP"))
+		fields = appendOnlyIfNotEmpty(fields, "fwd_for", r.Header.Get("X-Forwarded-For"))
 		fields = appendOnlyIfNotEmpty(fields, "user_agent", r.UserAgent())
 		slog.Info("Request", fields...)
 	})
@@ -101,29 +103,43 @@ func appendOnlyIfNotEmpty(fields []any, key string, value string) []any {
 	return fields
 }
 
+// Rate Limiting
+type RateLimitClient struct {
+	limiter *rate.Limiter
+	lastReq time.Time
+}
+
 var (
-	limiters = make(map[string]*rate.Limiter)
-	mu       sync.Mutex
+	_clients        = make(map[string]*RateLimitClient)
+	_rateLimitMutex sync.Mutex
 )
 
 func getLimiter(ip string, limit, burst int) *rate.Limiter {
-	mu.Lock()
-	defer mu.Unlock()
+	_rateLimitMutex.Lock()
+	defer _rateLimitMutex.Unlock()
 
-	l, exists := limiters[ip]
+	client, exists := _clients[ip]
 	if !exists {
-		l = rate.NewLimiter(rate.Limit(limit), burst)
-		limiters[ip] = l
+		client = &RateLimitClient{
+			limiter: rate.NewLimiter(rate.Limit(limit), burst),
+		}
+		_clients[ip] = client
 	}
-	return l
+	client.lastReq = time.Now() // Update last request time
+	return client.limiter
 }
 
 func RateLimit(limit int, burst int) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip, _, err := net.SplitHostPort(r.RemoteAddr)
-			if err != nil {
-				ip = r.RemoteAddr
+			// 1. Extract the IP from the Nginx header
+			ip := r.Header.Get("X-Real-IP")
+			var err error
+			if ip == "" {
+				ip, _, err = net.SplitHostPort(r.RemoteAddr)
+				if err != nil {
+					ip = r.RemoteAddr
+				}
 			}
 			limiter := getLimiter(ip, limit, burst)
 
@@ -137,6 +153,26 @@ func RateLimit(limit int, burst int) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// Clear rate limit clients every 5 minutes if they haven't been seen for 3 minutes
+func StartRateLimitClientsCleanupDaemon() {
+	go func() {
+		ticker := time.NewTicker(5 * time.Minute)
+		defer ticker.Stop()
+		for range ticker.C {
+			_rateLimitMutex.Lock()
+			for ip, c := range _clients {
+				// If the client hasn't been seen for 3 minutes, delete them
+				if time.Since(c.lastReq) > 3*time.Minute {
+					delete(_clients, ip)
+				}
+			}
+			_rateLimitMutex.Unlock()
+		}
+	}()
+}
+
+// Auth
 
 type contextKey string
 

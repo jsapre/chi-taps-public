@@ -84,6 +84,7 @@ const (
 	MoveNotesOp       Operation = "MOV_N"
 	BulkDeleteNotesOp Operation = "BULK_DEL_N"
 	GetNoteOp         Operation = "GET_N"
+	DownloadNoteOp    Operation = "DNLD_N"
 	ListNotesOp       Operation = "LIST_N"
 	SearchNotesOp     Operation = "SRCH_N"
 
@@ -97,6 +98,7 @@ const (
 	Verify2FAOp      Operation = "VERIFY_2FA"
 	RegisterOp       Operation = "REG_U"
 	GetProfileOp     Operation = "GET_PROF"
+	GetQuotaOp       Operation = "GET_QUOTA"
 	UpdateProfileOp  Operation = "UPD_PROF"
 	VerifyEmailOp    Operation = "VERIFY_EMAIL"
 )

@@ -70,6 +70,7 @@ func (s *AuthService) Login(username, password string) (string, bool, error) {
 		return user.ID, true, nil
 	}
 
+	slog.Info("Successful login", "username", user.Username, "user_id", user.ID)
 	token, err := auth.GenerateToken(user.ID, user.Username, s.jwtSecret)
 	return token, false, err
 }
