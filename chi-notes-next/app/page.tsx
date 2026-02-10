@@ -131,12 +131,12 @@ export default function Home() {
   // if (!user) return null;
 
   return (
-    <div className="flex flex-col h-screen bg-[#050505] overflow-hidden">
+    <div className="flex flex-col h-screen bg-[var(--bg-app)] overflow-hidden transition-colors duration-300">
       <TitleBar
-        activeTab={user ? activeTab : 'about'}
+        activeTab={user ? activeTab : (activeTab === 'notes' ? 'about' : activeTab)}
         onTabChange={(tab) => {
           if (isDirty && !confirm("Unsaved changes will be lost. Continue?")) return;
-          setActiveTab(tab as any);
+          setActiveTab(tab);
         }}
         onProfileClick={() => setShowProfile(true)}
         refreshTrigger={refreshKey}
@@ -170,10 +170,10 @@ export default function Home() {
               />
             </div>
           </>
-        ) : (activeTab === 'about' || !user) ? (
-          <About />
-        ) : (
+        ) : activeTab === 'technology' ? (
           <Technology />
+        ) : (
+          <About />
         )}
       </div>
 

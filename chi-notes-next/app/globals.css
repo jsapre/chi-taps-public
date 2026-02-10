@@ -12,37 +12,43 @@
 
 @layer base {
   :root {
-    --bg-app: #f5f5f5;
+    --bg-app: #f0f0f0;
     --bg-header: #000000;
     --bg-sidebar-folders: #ffffff;
-    --bg-sidebar-notes: #f9f9f9;
+    --bg-sidebar-notes: #f8f9fa;
     --bg-editor: #ffffff;
     --bg-input: #ffffff;
     --bg-card: #ffffff;
-    --border-main: #e0e0e0;
-    --text-main: #1a1a1a;
-    --text-secondary: #4b5563;
+    --border-main: #d1d5db;
+    /* Darker border for light mode */
+    --text-main: #111827;
+    /* Darker text for light mode */
+    --text-secondary: #374151;
     --text-header: #ffffff;
-    --primary: #193daa;
+    --primary: #1e40af;
     --accent: #2563eb;
-    --hover: #f3f4f6;
-    --selected: #eff6ff;
+    --hover: #e5e7eb;
+    --selected: #dbeafe;
   }
 
   .dark {
-    --bg-app: #050505;
+    --bg-app: #020202;
+    /* Near black background */
     --bg-header: #000000;
     --bg-sidebar-folders: #0a0a0a;
-    --bg-sidebar-notes: #111111;
-    --bg-editor: #111111;
-    --bg-input: #1a1c1e;
-    --bg-card: #1a1c1e;
-    --border-main: #1f2937;
-    --text-main: #f3f4f6;
-    --text-secondary: #9ca3af;
+    --bg-sidebar-notes: #0d0d0d;
+    --bg-editor: #0d0d0d;
+    --bg-input: #111827;
+    --bg-card: #111827;
+    --border-main: #374151;
+    /* Lighter border for dark mode contrast */
+    --text-main: #f9fafb;
+    /* Near white text */
+    --text-secondary: #d1d5db;
+    /* Brighter secondary text */
     --text-header: #ffffff;
-    --primary: #3b82f6;
-    --accent: #60a5fa;
+    --primary: #60a5fa;
+    --accent: #3b82f6;
     --hover: #1f2937;
     --selected: #1e3a8a;
   }

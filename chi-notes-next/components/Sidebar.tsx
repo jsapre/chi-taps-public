@@ -217,7 +217,7 @@ export default function Sidebar({
                             setSelectedNoteIds([]);
                             onSelectFolder(null);
                         }}
-                        className={`p-3 border-b border-[var(--border-main)] cursor-pointer font-bold text-xs uppercase tracking-widest transition-all ${selectedFolderId === null ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
+                        className={`p-3 border-b border-[var(--border-main)] cursor-pointer font-bold text-xs tracking-widest transition-all ${selectedFolderId === null ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
                     >
                         All Notes
                     </li>
@@ -229,7 +229,7 @@ export default function Sidebar({
                                 setSelectedNoteIds([]);
                                 onSelectFolder(folder.id);
                             }}
-                            className={`p-3 border-b border-[var(--border-main)] cursor-pointer flex justify-between group transition-all text-xs font-black uppercase tracking-widest ${selectedFolderId === folder.id ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
+                            className={`p-3 border-b border-[var(--border-main)] cursor-pointer flex justify-between group transition-all text-xs font-bold tracking-wide ${selectedFolderId === folder.id ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
                         >
                             <span className="truncate">{folder.name}</span>
                             <div className="flex gap-1 group-hover:opacity-100 opacity-0 transition-opacity">
@@ -413,7 +413,7 @@ export default function Sidebar({
                                 className="mt-1.5 cursor-pointer accent-[var(--accent)]"
                             />
                             <div className="flex-1 overflow-hidden">
-                                <div className={`font-black uppercase tracking-tight truncate ${selectedNoteId === note.id ? 'text-[var(--accent)]' : 'text-[var(--text-main)]'}`}>{note.title || "Untitled"}</div>
+                                <div className={`font-bold tracking-tight truncate ${selectedNoteId === note.id ? 'text-[var(--accent)]' : 'text-[var(--text-main)]'}`}>{note.title || "Untitled"}</div>
                                 <div className="text-[10px] text-[var(--text-secondary)] font-mono mt-1 opacity-60">
                                     {new Date(note.updated_at || note.created_at || "").toLocaleDateString()} {new Date(note.updated_at || note.created_at || "").toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                 </div>

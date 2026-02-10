@@ -215,7 +215,7 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
                             onChange={e => { setBody(e.target.value); setIsDirty(true); }}
                         ></textarea>
 
-                        <div className="absolute bottom-6 right-8 flex gap-6 text-[11px] font-black text-[var(--accent)] uppercase tracking-[0.2em] bg-[var(--bg-editor)]/80 px-4 py-1.5 rounded-full border border-[var(--border-main)] shadow-sm">
+                        <div className="absolute top-6 right-8 flex gap-6 text-[11px] font-black text-[var(--accent)] uppercase tracking-[0.2em] bg-[var(--bg-editor)]/80 px-4 py-1.5 rounded-full border border-[var(--border-main)] shadow-sm z-10 transition-all">
                             <span>{new TextEncoder().encode(body).length} BYTES</span>
                             <span>{body.split(/\s+/).filter(w => w.length > 0).length} WORDS</span>
                         </div>

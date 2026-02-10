@@ -121,7 +121,7 @@ func (s *AuthService) Register(user *domain.User, password, humanToken string) (
 	if err != nil {
 		return nil, err
 	}
-	emailOTPExpiry := time.Now().Add(1 * time.Hour)
+	emailOTPExpiry := time.Now().Add(12 * time.Hour)
 
 	user.CreatedAt = time.Now()
 
