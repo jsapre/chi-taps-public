@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { X, User, Lock, Mail, Smartphone, Calendar, CheckCircle } from "lucide-react";
 
 export default function AuthOverlay() {
-    const { loginUser, registerUser, verifyEmail, user } = useAuth();
+    const { loginUser, registerUser, verifyEmail, user, setShowAuthModal } = useAuth();
     const [activeTab, setActiveTab] = useState<"login" | "register">("login");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
@@ -53,6 +53,7 @@ export default function AuthOverlay() {
         setLoading(true);
         try {
             await loginUser({ username, password });
+            setShowAuthModal(false);
         } catch (err: any) {
             if (err.message === "email not verified") {
                 setShowVerification(true);
@@ -123,21 +124,28 @@ export default function AuthOverlay() {
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-            <div className="bg-white p-8 rounded-lg shadow-xl w-[400px] max-w-full max-h-[90vh] overflow-y-auto">
-                <h2 className="text-2xl font-bold text-[var(--primary)] text-center mb-6">ChiNotes</h2>
+        <div className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div className="bg-[var(--bg-editor)] border border-[var(--border-main)] p-8 rounded-2xl shadow-2xl w-[400px] max-w-full max-h-[90vh] overflow-y-auto relative">
+                <button
+                    onClick={() => setShowAuthModal(false)}
+                    className="absolute top-4 right-4 text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-colors"
+                >
+                    <X size={24} />
+                </button>
+
+                <h2 className="text-3xl font-black text-[var(--accent)] text-center mb-8 tracking-tight">ChiNotes</h2>
 
                 {/* Tabs */}
-                <div className="flex bg-gray-100 p-1 rounded-lg mb-6">
+                <div className="flex bg-[var(--bg-app)] p-1.5 rounded-xl mb-8 border border-[var(--border-main)]">
                     <button
                         onClick={() => { setActiveTab("login"); setError(""); }}
-                        className={`flex-1 py-2 text-sm font-semibold rounded-md transition-all ${activeTab === "login" ? "bg-white text-[var(--primary)] shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                        className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all ${activeTab === "login" ? "bg-[var(--accent)] text-white shadow-lg" : "text-[var(--text-secondary)] hover:text-[var(--text-main)]"}`}
                     >
                         Login
                     </button>
                     <button
                         onClick={() => { setActiveTab("register"); setError(""); }}
-                        className={`flex-1 py-2 text-sm font-semibold rounded-md transition-all ${activeTab === "register" ? "bg-white text-[var(--primary)] shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                        className={`flex-1 py-2.5 text-sm font-bold rounded-lg transition-all ${activeTab === "register" ? "bg-[var(--accent)] text-white shadow-lg" : "text-[var(--text-secondary)] hover:text-[var(--text-main)]"}`}
                     >
                         Register
                     </button>
@@ -150,24 +158,24 @@ export default function AuthOverlay() {
                 )}
 
                 {activeTab === "login" ? (
-                    <form onSubmit={handleLogin} className="space-y-4">
+                    <form onSubmit={handleLogin} className="space-y-5">
                         <div className="relative">
-                            <User size={18} className="absolute left-3 top-3 text-gray-400" />
+                            <User size={18} className="absolute left-3.5 top-3.5 text-[var(--text-secondary)]" />
                             <input
                                 type="text"
                                 placeholder="Username"
-                                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none"
+                                className="w-full pl-11 pr-4 py-3 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none transition-all"
                                 value={username}
                                 onChange={e => setUsername(e.target.value)}
                                 required
                             />
                         </div>
                         <div className="relative">
-                            <Lock size={18} className="absolute left-3 top-3 text-gray-400" />
+                            <Lock size={18} className="absolute left-3.5 top-3.5 text-[var(--text-secondary)]" />
                             <input
                                 type="password"
                                 placeholder="Password"
-                                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none"
+                                className="w-full pl-11 pr-4 py-3 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none transition-all"
                                 value={password}
                                 onChange={e => setPassword(e.target.value)}
                                 required
@@ -176,7 +184,7 @@ export default function AuthOverlay() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full bg-[var(--primary)] text-white py-2 rounded font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
+                            className="w-full bg-[var(--accent)] text-white py-3 rounded-xl font-black hover:opacity-90 transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50 mt-2 uppercase tracking-wider"
                         >
                             {loading ? "Logging in..." : "Login"}
                         </button>
@@ -216,20 +224,20 @@ export default function AuthOverlay() {
                     <form onSubmit={handleRegister} className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-semibold text-gray-500 mb-1">First Name</label>
+                                <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5 ml-1">First Name</label>
                                 <input
                                     type="text"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                     value={firstName}
                                     onChange={e => setFirstName(e.target.value)}
                                     required
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-gray-500 mb-1">Last Name</label>
+                                <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5 ml-1">Last Name</label>
                                 <input
                                     type="text"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                     value={lastName}
                                     onChange={e => setLastName(e.target.value)}
                                     required
@@ -237,30 +245,30 @@ export default function AuthOverlay() {
                             </div>
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-gray-500 mb-1">Username</label>
+                            <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5 ml-1">Username</label>
                             <input
                                 type="text"
-                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                 value={username}
                                 onChange={e => setUsername(e.target.value)}
                                 required
                             />
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-gray-500 mb-1">Email</label>
+                            <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5 ml-1">Email Address</label>
                             <input
                                 type="email"
-                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
                                 required
                             />
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-gray-500 mb-1">Password</label>
+                            <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5 ml-1">Password (Min 10 chars)</label>
                             <input
                                 type="password"
-                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                 value={password}
                                 onChange={e => setPassword(e.target.value)}
                                 required
@@ -268,31 +276,31 @@ export default function AuthOverlay() {
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-semibold text-gray-500 mb-1">Mobile</label>
+                                <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5 ml-1">Mobile</label>
                                 <input
                                     type="text"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                     value={mobile}
                                     onChange={e => setMobile(e.target.value)}
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-gray-500 mb-1">Date of Birth</label>
+                                <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5 ml-1">Date of Birth</label>
                                 <input
                                     type="date"
-                                    className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                    className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                     value={dob}
                                     onChange={e => setDob(e.target.value)}
                                 />
                             </div>
                         </div>
 
-                        <div className="p-3 bg-gray-50 rounded border border-gray-200">
-                            <label className="block text-xs font-semibold text-gray-500 mb-2">Are you human? Solve: {captcha.q}</label>
+                        <div className="p-4 bg-[var(--bg-app)] rounded-xl border border-[var(--border-main)]">
+                            <label className="block text-xs font-bold text-[var(--text-secondary)] mb-2.5 ml-1">Are you human? Solve: {captcha.q}</label>
                             <input
                                 type="number"
                                 placeholder="Answer"
-                                className="w-full px-3 py-2 border border-gray-300 rounded focus:border-[var(--primary)] focus:outline-none text-sm"
+                                className="w-full px-4 py-2.5 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl text-[var(--text-main)] focus:border-[var(--accent)] focus:outline-none text-sm transition-all"
                                 value={captchaInput}
                                 onChange={e => setCaptchaInput(e.target.value)}
                                 required
@@ -302,7 +310,7 @@ export default function AuthOverlay() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full bg-[var(--primary)] text-white py-2 rounded font-bold hover:opacity-90 transition-opacity disabled:opacity-50 mt-2"
+                            className="w-full bg-[var(--accent)] text-white py-3 rounded-xl font-black hover:opacity-90 transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50 mt-4 uppercase tracking-wider"
                         >
                             {loading ? "Registering..." : "Create Account"}
                         </button>

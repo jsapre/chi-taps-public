@@ -128,64 +128,64 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
-            <div className="bg-white p-6 rounded-lg shadow-xl w-[500px] max-w-[95%] max-h-[90vh] overflow-y-auto">
-                <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-xl font-bold flex items-center gap-2">
-                        <User size={20} />
-                        User Profile
+        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center backdrop-blur-sm transition-all duration-300">
+            <div className="bg-[var(--bg-editor)] p-10 rounded-[2.5rem] shadow-2xl w-[550px] max-w-[95%] max-h-[90vh] overflow-y-auto border border-[var(--border-main)]">
+                <div className="flex justify-between items-center mb-8 pb-4 border-b border-[var(--border-main)]">
+                    <h2 className="text-2xl font-black flex items-center gap-3 uppercase tracking-tighter text-[var(--accent)]">
+                        <User size={24} />
+                        Profile Settings
                     </h2>
-                    <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
-                        <X size={20} />
+                    <button onClick={onClose} className="text-[var(--text-secondary)] hover:text-[var(--text-main)] p-2 hover:bg-[var(--hover)] rounded-xl transition-all">
+                        <X size={24} />
                     </button>
                 </div>
 
-                {message && <div className="bg-green-50 text-green-600 p-3 rounded mb-4 text-sm">{message}</div>}
-                {error && <div className="bg-red-50 text-red-600 p-3 rounded mb-4 text-sm">{error}</div>}
+                {message && <div className="bg-green-500/10 text-green-500 border border-green-500/20 p-4 rounded-xl mb-6 text-xs font-bold uppercase tracking-widest text-center">{message}</div>}
+                {error && <div className="bg-red-500/10 text-red-500 border border-red-500/20 p-4 rounded-xl mb-6 text-xs font-bold uppercase tracking-widest text-center">{error}</div>}
 
-                <form onSubmit={handleUpdateProfile} className="space-y-4 mb-8 border-b pb-8">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-500 mb-1">First Name</label>
+                <form onSubmit={handleUpdateProfile} className="space-y-6 mb-10 pb-10 border-b border-[var(--border-main)]">
+                    <div className="grid grid-cols-2 gap-6">
+                        <div className="flex flex-col gap-1.5">
+                            <label className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">First Name</label>
                             <input
                                 value={firstName}
                                 onChange={e => setFirstName(e.target.value)}
-                                className="w-full border rounded p-2 text-sm"
+                                className="w-full bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)] transition-all"
                                 required
                             />
                         </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-500 mb-1">Last Name</label>
+                        <div className="flex flex-col gap-1.5">
+                            <label className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Last Name</label>
                             <input
                                 value={lastName}
                                 onChange={e => setLastName(e.target.value)}
-                                className="w-full border rounded p-2 text-sm"
+                                className="w-full bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)] transition-all"
                                 required
                             />
                         </div>
                     </div>
                     <div>
-                        <div className="flex justify-between items-center mb-1">
-                            <label className="block text-xs font-semibold text-gray-500">Email</label>
+                        <div className="flex justify-between items-center mb-1.5">
+                            <label className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Email Address</label>
                             {isEmailVerified ? (
-                                <span className="text-[10px] font-bold text-green-600 bg-green-50 px-1 rounded">VERIFIED</span>
+                                <span className="text-[8px] font-black text-green-500 bg-green-500/10 px-2 py-0.5 rounded-full border border-green-500/20 tracking-widest">VERIFIED</span>
                             ) : (
-                                <span className="text-[10px] font-bold text-red-600 bg-red-50 px-1 rounded">UNVERIFIED</span>
+                                <span className="text-[8px] font-black text-red-500 bg-red-500/10 px-2 py-0.5 rounded-full border border-red-500/20 tracking-widest">UNVERIFIED</span>
                             )}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex gap-3">
                             <input
                                 type="email"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
-                                className="flex-1 border rounded p-2 text-sm"
+                                className="flex-1 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)] transition-all"
                                 required
                             />
                             {!isEmailVerified && !showVerifyInput && (
                                 <button
                                     type="button"
                                     onClick={() => setShowVerifyInput(true)}
-                                    className="bg-blue-600 text-white px-3 py-1 rounded text-xs font-bold hover:opacity-90"
+                                    className="bg-[var(--accent)] text-white px-5 rounded-xl text-[10px] font-black uppercase tracking-widest hover:opacity-90 shadow-lg shadow-blue-500/20"
                                 >
                                     Verify
                                 </button>
@@ -194,92 +194,90 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                     </div>
 
                     {showVerifyInput && (
-                        <div className="bg-blue-50 p-3 rounded border border-blue-200">
-                            <label className="block text-xs font-semibold text-blue-700 mb-2">Enter OTP sent to your email</label>
-                            <div className="flex gap-2">
+                        <div className="bg-[var(--bg-app)]/50 p-5 rounded-2xl border border-[var(--accent)]/30">
+                            <label className="block text-[9px] font-black text-[var(--accent)] uppercase tracking-[0.2em] mb-3">Enter OTP sent to your email</label>
+                            <div className="flex gap-3">
                                 <input
                                     value={otp}
                                     onChange={e => setOtp(e.target.value)}
                                     placeholder="6-digit code"
-                                    className="flex-1 border rounded p-2 text-sm"
+                                    className="flex-1 bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)]"
                                     maxLength={6}
                                 />
                                 <button
                                     type="button"
                                     onClick={handleVerifyEmail}
                                     disabled={loading}
-                                    className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-bold hover:opacity-90"
+                                    className="bg-[var(--accent)] text-white px-6 rounded-xl text-[10px] font-black uppercase tracking-widest hover:opacity-90 shadow-lg shadow-blue-500/20"
                                 >
                                     Confirm
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setShowVerifyInput(false)}
-                                    className="text-gray-500 text-xs"
+                                    className="text-[var(--text-secondary)] hover:text-[var(--text-main)] text-[10px] font-black uppercase px-2"
                                 >
                                     Cancel
                                 </button>
                             </div>
                         </div>
                     )}
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-500 mb-1">Mobile</label>
+                    <div className="grid grid-cols-2 gap-6">
+                        <div className="flex flex-col gap-1.5">
+                            <label className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Mobile</label>
                             <input
                                 value={mobile}
                                 onChange={e => setMobile(e.target.value)}
-                                className="w-full border rounded p-2 text-sm"
+                                className="w-full bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)] transition-all"
                             />
                         </div>
-                        <div>
-                            <label className="block text-xs font-semibold text-gray-500 mb-1">Date of Birth</label>
+                        <div className="flex flex-col gap-1.5">
+                            <label className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Date of Birth</label>
                             <input
                                 type="date"
                                 value={dob}
                                 onChange={e => setDob(e.target.value)}
-                                className="w-full border rounded p-2 text-sm"
+                                className="w-full bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)] transition-all"
                             />
                         </div>
                     </div>
                     <button
                         type="submit"
                         disabled={loading}
-                        className="bg-[var(--primary)] text-white px-4 py-2 rounded text-sm font-bold hover:opacity-90 flex items-center gap-2"
+                        className="w-full bg-[var(--accent)] text-white px-6 py-4 rounded-xl text-xs font-black uppercase tracking-widest hover:opacity-90 flex items-center justify-center gap-3 shadow-xl shadow-blue-500/20 transition-all"
                     >
-                        <Save size={16} /> Update Profile
+                        <Save size={18} /> Update Profile Information
                     </button>
                 </form>
 
-                <form onSubmit={handleUpdatePassword} className="space-y-4">
-                    <h3 className="font-semibold flex items-center gap-2 text-gray-700">
-                        <Lock size={16} /> Change Password
+                <form onSubmit={handleUpdatePassword} className="space-y-5">
+                    <h3 className="text-sm font-black flex items-center gap-2 text-[var(--text-main)] uppercase tracking-widest">
+                        <Lock size={18} className="text-[var(--accent)]" /> Security Settings
                     </h3>
-                    <div>
+                    <div className="space-y-4">
                         <input
                             type="password"
                             placeholder="Current Password"
                             value={oldPassword}
                             onChange={e => setOldPassword(e.target.value)}
-                            className="w-full border rounded p-2 text-sm"
+                            className="w-full bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)] transition-all"
                             required
                         />
-                    </div>
-                    <div>
                         <input
                             type="password"
                             placeholder="New Password (min 10 chars)"
                             value={newPassword}
                             onChange={e => setNewPassword(e.target.value)}
-                            className="w-full border rounded p-2 text-sm"
+                            className="w-full bg-[var(--bg-input)] border border-[var(--border-main)] rounded-xl p-3 text-sm font-bold text-[var(--text-main)] outline-none focus:border-[var(--accent)] transition-all"
                             required
                         />
                     </div>
                     <button
                         type="submit"
                         disabled={loading}
-                        className="bg-gray-800 text-white px-4 py-2 rounded text-sm font-bold hover:opacity-90"
+                        className="w-full bg-[var(--bg-app)] border border-[var(--border-main)] text-[var(--text-main)] px-6 py-4 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-[var(--hover)] transition-all"
                     >
-                        Update Password
+                        Update Security Credentials
                     </button>
                 </form>
             </div>

@@ -199,14 +199,14 @@ export default function Sidebar({
     };
 
     return (
-        <div className="flex h-full relative">
+        <div className="flex h-full relative transition-colors duration-300">
             {/* Folder Sidebar */}
-            <aside className="w-[250px] bg-[#0a0a0a] border-r border-gray-800 flex flex-col m-[10px] rounded-lg shadow-sm">
-                <div className="p-4 flex justify-between items-center border-b border-gray-800">
-                    <h3 className="text-lg font-semibold text-gray-200">Folders</h3>
+            <aside className="w-[250px] bg-[var(--bg-sidebar-folders)] border-r border-[var(--border-main)] flex flex-col m-[10px] rounded-2xl shadow-sm overflow-hidden">
+                <div className="p-4 flex justify-between items-center border-b border-[var(--border-main)] bg-[var(--bg-app)]/50">
+                    <h3 className="text-xs font-black uppercase tracking-[0.2em] text-[var(--text-secondary)]">Folders</h3>
                     <button
                         onClick={handleCreateFolder}
-                        className="p-1 hover:bg-gray-800 rounded text-gray-400 transition-colors"
+                        className="p-1.5 hover:bg-[var(--hover)] rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-all"
                     >
                         <Plus size={20} />
                     </button>
@@ -217,9 +217,9 @@ export default function Sidebar({
                             setSelectedNoteIds([]);
                             onSelectFolder(null);
                         }}
-                        className={`p-3 border-b border-gray-800 cursor-pointer font-medium transition-colors ${selectedFolderId === null ? 'bg-gray-800 border-l-4 border-l-blue-500' : 'hover:bg-gray-900'}`}
+                        className={`p-3 border-b border-[var(--border-main)] cursor-pointer font-bold text-xs uppercase tracking-widest transition-all ${selectedFolderId === null ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
                     >
-                        <span className={selectedFolderId === null ? 'text-blue-400' : 'text-gray-400'}>All Notes</span>
+                        All Notes
                     </li>
 
                     {folders.map(folder => (
@@ -229,23 +229,23 @@ export default function Sidebar({
                                 setSelectedNoteIds([]);
                                 onSelectFolder(folder.id);
                             }}
-                            className={`p-3 border-b border-gray-800 cursor-pointer flex justify-between group transition-colors ${selectedFolderId === folder.id ? 'bg-gray-800 border-l-4 border-l-blue-500' : 'hover:bg-gray-900'}`}
+                            className={`p-3 border-b border-[var(--border-main)] cursor-pointer flex justify-between group transition-all text-xs font-black uppercase tracking-widest ${selectedFolderId === folder.id ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
                         >
-                            <span className={selectedFolderId === folder.id ? 'text-blue-400' : 'text-gray-400'}>{folder.name}</span>
-                            <div className="flex gap-1 group-hover:opacity-100 opacity-60 transition-opacity">
+                            <span className="truncate">{folder.name}</span>
+                            <div className="flex gap-1 group-hover:opacity-100 opacity-0 transition-opacity">
                                 <button
                                     onClick={(e) => handleRenameFolder(e, folder.id, folder.name)}
-                                    className="text-gray-600 hover:text-blue-400"
+                                    className="text-[var(--text-secondary)] hover:text-[var(--accent)] p-1"
                                     title="Rename"
                                 >
-                                    <Edit2 size={14} />
+                                    <Edit2 size={12} />
                                 </button>
                                 <button
                                     onClick={(e) => handleDeleteFolder(e, folder.id)}
-                                    className="text-gray-400 hover:text-red-600"
+                                    className="text-[var(--text-secondary)] hover:text-red-500 p-1"
                                     title="Delete"
                                 >
-                                    <Trash2 size={14} />
+                                    <Trash2 size={12} />
                                 </button>
                             </div>
                         </li>
@@ -255,37 +255,37 @@ export default function Sidebar({
             </aside>
 
             {/* Notes Sidebar */}
-            <aside className="w-[300px] bg-[#111111] border border-gray-800 flex flex-col m-[10px_10px_10px_0] rounded-lg shadow-sm">
-                <div className="p-4 border-b border-gray-800 flex flex-col gap-2 bg-[#0d0d0d]">
+            <aside className="w-[300px] bg-[var(--bg-sidebar-notes)] border border-[var(--border-main)] flex flex-col m-[10px_10px_10px_0] rounded-2xl shadow-sm overflow-hidden">
+                <div className="p-4 border-b border-[var(--border-main)] flex flex-col gap-3 bg-[var(--bg-app)]/50">
                     {selectedNoteIds.length > 0 ? (
-                        <div className="flex items-center justify-between w-full">
-                            <span className="text-sm font-semibold text-[var(--primary)]">{selectedNoteIds.length} Selected</span>
+                        <div className="flex items-center justify-between w-full bg-[var(--accent)]/10 p-2 rounded-xl">
+                            <span className="text-xs font-black uppercase tracking-tighter text-[var(--accent)]">{selectedNoteIds.length} Selected</span>
                             <div className="flex gap-2">
                                 <button
                                     onClick={(e) => { e.stopPropagation(); setShowMoveModal(true); }}
-                                    className="p-1 px-2 text-xs bg-[var(--primary)] text-white rounded hover:opacity-90"
+                                    className="p-1 px-3 text-[10px] font-black uppercase bg-[var(--accent)] text-white rounded-lg hover:opacity-90 shadow-md shadow-blue-500/20"
                                 >
                                     Move
                                 </button>
                                 <button
                                     onClick={(e) => { e.stopPropagation(); handleBulkDelete(); }}
-                                    className="p-1 px-2 text-xs bg-red-500 text-white rounded hover:opacity-90"
+                                    className="p-1 px-3 text-[10px] font-black uppercase bg-red-600 text-white rounded-lg hover:opacity-90 shadow-md shadow-red-500/20"
                                 >
                                     Delete
                                 </button>
                                 <button
                                     onClick={() => setSelectedNoteIds([])}
-                                    className="p-1 text-gray-500 hover:text-gray-700"
+                                    className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-main)]"
                                 >
-                                    Cancel
+                                    <span className="text-xs font-black">✕</span>
                                 </button>
                             </div>
                         </div>
                     ) : (
                         <>
                             {/* Search Input */}
-                            <div className="flex flex-col gap-1">
-                                <label htmlFor="fts-search" className="text-[10px] font-bold text-gray-500 uppercase">Full Text Search</label>
+                            <div className="flex flex-col gap-1.5">
+                                <label htmlFor="fts-search" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Full Text Search</label>
                                 <div className="flex gap-2 relative">
                                     <input
                                         id="fts-search"
@@ -293,13 +293,13 @@ export default function Sidebar({
                                         onChange={e => setSearchQuery(e.target.value)}
                                         onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
                                         placeholder="Search content..."
-                                        className="pl-8 pr-8 py-1 text-sm border border-gray-700 bg-gray-900 text-gray-100 rounded flex-1 focus:border-blue-500 outline-none"
+                                        className="pl-9 pr-9 py-2 text-xs border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-xl flex-1 focus:border-[var(--accent)] outline-none transition-all"
                                     />
-                                    <Search size={14} className="absolute left-2 top-2 text-gray-400" />
+                                    <Search size={14} className="absolute left-3 top-2.5 text-[var(--text-secondary)]" />
                                     {(searchQuery || keywordSearch || startDate || endDate) && (
                                         <button
                                             onClick={clearSearch}
-                                            className="absolute right-2 top-1.5 text-gray-400 hover:text-gray-600"
+                                            className="absolute right-3 top-2.5 text-[var(--text-secondary)] hover:text-[var(--text-main)]"
                                         >
                                             <span className="text-xs">✕</span>
                                         </button>
@@ -309,36 +309,36 @@ export default function Sidebar({
 
                             {/* Advanced Search Filters */}
                             {showAdvancedSearch && (
-                                <div className="flex flex-col gap-2 p-2 bg-[#0d0d0d] rounded border border-gray-800">
-                                    <div className="flex flex-col gap-1">
-                                        <label htmlFor="keyword-search" className="text-[10px] font-bold text-gray-500 uppercase">Keywords</label>
+                                <div className="flex flex-col gap-3 p-3 bg-[var(--bg-app)]/30 rounded-xl border border-[var(--border-main)]">
+                                    <div className="flex flex-col gap-1.5">
+                                        <label htmlFor="keyword-search" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Keywords</label>
                                         <input
                                             id="keyword-search"
                                             value={keywordSearch}
                                             onChange={e => setKeywordSearch(e.target.value)}
                                             placeholder="Comma separated..."
-                                            className="px-2 py-1 text-xs border border-gray-700 bg-gray-900 text-gray-100 rounded"
+                                            className="px-3 py-2 text-xs border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
                                         />
                                     </div>
-                                    <div className="flex gap-2">
-                                        <div className="flex-1 flex flex-col gap-1">
-                                            <label htmlFor="start-date" className="text-[10px] font-bold text-gray-500 uppercase">From</label>
+                                    <div className="flex gap-3">
+                                        <div className="flex-1 flex flex-col gap-1.5">
+                                            <label htmlFor="start-date" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">From</label>
                                             <input
                                                 id="start-date"
                                                 type="date"
                                                 value={startDate}
                                                 onChange={e => setStartDate(e.target.value)}
-                                                className="w-full px-2 py-1 text-xs border border-gray-700 bg-gray-900 text-gray-100 rounded"
+                                                className="w-full px-2 py-2 text-xs border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
                                             />
                                         </div>
-                                        <div className="flex-1 flex flex-col gap-1">
-                                            <label htmlFor="end-date" className="text-[10px] font-bold text-gray-500 uppercase">From</label>
+                                        <div className="flex-1 flex flex-col gap-1.5">
+                                            <label htmlFor="end-date" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">To</label>
                                             <input
                                                 id="end-date"
                                                 type="date"
                                                 value={endDate}
                                                 onChange={e => setEndDate(e.target.value)}
-                                                className="w-full px-2 py-1 text-xs border border-gray-700 bg-gray-900 text-gray-100 rounded"
+                                                className="w-full px-2 py-2 text-xs border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
                                             />
                                         </div>
                                     </div>
@@ -349,14 +349,14 @@ export default function Sidebar({
                             <div className="flex gap-2 items-center">
                                 <button
                                     onClick={() => setShowAdvancedSearch(!showAdvancedSearch)}
-                                    className="p-1 text-xs hover:bg-gray-800 rounded text-gray-400 border border-gray-700"
+                                    className="p-1.5 px-3 text-[10px] font-black hover:bg-[var(--hover)] rounded-lg text-[var(--text-secondary)] border border-[var(--border-main)] transition-all uppercase tracking-tighter"
                                     title="Advanced Search"
                                 >
-                                    {showAdvancedSearch ? "−" : "+"}
+                                    {showAdvancedSearch ? "Hide Filters" : "Filters"}
                                 </button>
                                 <button
                                     onClick={handleSearch}
-                                    className="p-1 px-3 text-xs bg-[var(--primary)] text-white rounded hover:opacity-90"
+                                    className="p-1.5 px-4 text-[10px] font-black bg-[var(--accent)] text-white rounded-lg hover:opacity-90 shadow-lg shadow-blue-500/20 uppercase tracking-widest transition-all"
                                 >
                                     Search
                                 </button>
@@ -374,14 +374,14 @@ export default function Sidebar({
                                 />
                                 <button
                                     onClick={() => fileInputRef.current?.click()}
-                                    className="p-1 hover:bg-gray-800 rounded text-gray-400 transition-colors"
+                                    className="p-2 hover:bg-[var(--hover)] rounded-xl text-[var(--accent)] transition-all shadow-sm"
                                     title="Upload"
                                 >
                                     <Upload size={18} />
                                 </button>
                                 <button
                                     onClick={onNewNote}
-                                    className="p-1 hover:bg-gray-800 rounded text-gray-400 transition-colors"
+                                    className="p-2 bg-[var(--accent)] hover:opacity-90 rounded-xl text-white transition-all shadow-lg shadow-blue-500/20"
                                     title="New Note"
                                 >
                                     <Plus size={18} />
@@ -391,11 +391,11 @@ export default function Sidebar({
                     )}
                 </div>
 
-                <div className="bg-[#0d0d0d] px-4 py-2 text-xs font-semibold text-gray-400 border-b border-gray-800">
+                <div className="bg-[var(--bg-app)]/30 px-4 py-2 text-[10px] font-black text-[var(--text-secondary)] border-b border-[var(--border-main)] uppercase tracking-[0.2em]">
                     {searchQuery ? `Search Results` : (selectedFolderId ? folders.find(f => f.id === selectedFolderId)?.name || 'Folder' : 'All Notes')}
                 </div>
 
-                <ul className="flex-1 overflow-y-auto">
+                <ul className="flex-1 overflow-y-auto pt-2">
                     {notes.map(note => (
                         <li
                             key={note.id}
@@ -403,25 +403,25 @@ export default function Sidebar({
                                 setSelectedNoteIds([]); // Clear selection when opening a note
                                 onSelectNote(note);
                             }}
-                            className={`p-3 border-b border-gray-800 cursor-pointer transition-colors flex gap-2 items-start ${selectedNoteId === note.id ? 'bg-gray-800' : 'hover:bg-gray-900'}`}
+                            className={`p-4 border-b border-[var(--border-main)] cursor-pointer transition-all flex gap-3 items-start mx-2 rounded-xl mb-1 ${selectedNoteId === note.id ? 'bg-[var(--selected)] ring-1 ring-[var(--accent)]/30' : 'hover:bg-[var(--hover)]'}`}
                         >
                             <input
                                 type="checkbox"
                                 checked={selectedNoteIds.includes(note.id)}
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={(e) => toggleNoteSelection(e as any, note.id)}
-                                className="mt-1.5 cursor-pointer"
+                                className="mt-1.5 cursor-pointer accent-[var(--accent)]"
                             />
                             <div className="flex-1 overflow-hidden">
-                                <div className="font-medium truncate text-gray-200">{note.title || "Untitled"}</div>
-                                <div className="text-xs text-gray-500 font-mono mt-1">
+                                <div className={`font-black uppercase tracking-tight truncate ${selectedNoteId === note.id ? 'text-[var(--accent)]' : 'text-[var(--text-main)]'}`}>{note.title || "Untitled"}</div>
+                                <div className="text-[10px] text-[var(--text-secondary)] font-mono mt-1 opacity-60">
                                     {new Date(note.updated_at || note.created_at || "").toLocaleDateString()} {new Date(note.updated_at || note.created_at || "").toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                 </div>
                             </div>
                         </li>
                     ))}
                     {notes.length === 0 && (
-                        <div className="p-8 text-center text-gray-400 text-sm">No notes found</div>
+                        <div className="p-10 text-center text-[var(--text-secondary)] text-xs font-bold uppercase tracking-widest opacity-40">No notes found</div>
                     )}
                 </ul>
             </aside >
@@ -429,32 +429,32 @@ export default function Sidebar({
             {/* Move Notes Modal */}
             {
                 showMoveModal && (
-                    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center">
-                        <div className="bg-[#111111] p-6 rounded-lg shadow-xl w-[400px] max-w-[90%] border border-gray-800">
-                            <h3 className="text-lg font-bold mb-4 text-gray-100">Move {selectedNoteIds.length} Note(s)</h3>
-                            <label className="block text-sm font-semibold text-gray-400 mb-2">
-                                Select Destination Folder:
+                    <div className="fixed inset-0 bg-black/70 z-[100] flex items-center justify-center backdrop-blur-sm">
+                        <div className="bg-[var(--bg-editor)] p-8 rounded-3xl shadow-2xl w-[400px] max-w-[90%] border border-[var(--border-main)]">
+                            <h3 className="text-xl font-black uppercase tracking-tighter mb-6 text-[var(--accent)]">Move {selectedNoteIds.length} Note(s)</h3>
+                            <label className="block text-xs font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] mb-3 ml-1">
+                                Destination Folder
                             </label>
                             <select
                                 value={selectedDestFolder}
                                 onChange={e => setSelectedDestFolder(e.target.value)}
-                                className="w-full border border-gray-700 bg-gray-900 text-gray-100 rounded p-2 mb-4"
+                                className="w-full border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-xl p-3 mb-8 outline-none focus:border-[var(--accent)] transition-all font-bold"
                             >
-                                <option value="">-- Select Folder --</option>
+                                <option value="" className="bg-[var(--bg-app)]">-- Select Folder --</option>
                                 {folders.filter(f => f.id !== selectedFolderId).map(folder => (
-                                    <option key={folder.id} value={folder.id} className="bg-gray-900 text-gray-100">{folder.name}</option>
+                                    <option key={folder.id} value={folder.id} className="bg-[var(--bg-app)]">{folder.name}</option>
                                 ))}
                             </select>
-                            <div className="flex gap-2 justify-end">
+                            <div className="flex gap-3 justify-end">
                                 <button
                                     onClick={() => { setShowMoveModal(false); setSelectedDestFolder(""); }}
-                                    className="px-4 py-2 border border-gray-700 rounded text-gray-400 hover:bg-gray-800"
+                                    className="px-6 py-2.5 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-xl text-[var(--text-secondary)] font-black uppercase tracking-widest text-[10px] hover:bg-[var(--hover)] transition-all"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     onClick={handleBulkMove}
-                                    className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
+                                    className="px-6 py-2.5 bg-[var(--accent)] text-white rounded-xl font-black uppercase tracking-widest text-[10px] hover:opacity-90 shadow-lg shadow-blue-500/20 transition-all"
                                 >
                                     Move
                                 </button>

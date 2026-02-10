@@ -21,6 +21,10 @@ interface AuthContextType {
     user: User | null;
     token: string | null;
     isLoading: boolean;
+    showAuthModal: boolean;
+    setShowAuthModal: (show: boolean) => void;
+    theme: 'light' | 'dark';
+    toggleTheme: () => void;
     login: (token: string, userData: User) => void;
     logout: () => void;
     registerUser: (userData: any) => Promise<void>;
@@ -34,9 +38,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [token, setToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [showAuthModal, setShowAuthModal] = useState(false);
+    const [theme, setTheme] = useState<'light' | 'dark'>('dark');
     const router = useRouter();
 
     useEffect(() => {
+        const storedTheme = localStorage.getItem("theme") as 'light' | 'dark';
+        if (storedTheme) {
+            setTheme(storedTheme);
+        }
+
         const storedToken = localStorage.getItem("token");
         if (storedToken) {
             setToken(storedToken);
@@ -110,8 +121,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
+    const toggleTheme = () => {
+        const newTheme = theme === 'light' ? 'dark' : 'light';
+        setTheme(newTheme);
+        localStorage.setItem("theme", newTheme);
+    };
+
     return (
-        <AuthContext.Provider value={{ user, token, isLoading, login, logout, loginUser, registerUser, verifyEmail }}>
+        <AuthContext.Provider value={{
+            user,
+            token,
+            isLoading,
+            showAuthModal,
+            setShowAuthModal,
+            theme,
+            toggleTheme,
+            login,
+            logout,
+            loginUser,
+            registerUser,
+            verifyEmail
+        }}>
             {children}
         </AuthContext.Provider>
     );

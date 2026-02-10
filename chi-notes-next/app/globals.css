@@ -10,6 +10,44 @@
   --color-selected: var(--selected);
 }
 
+@layer base {
+  :root {
+    --bg-app: #f5f5f5;
+    --bg-header: #000000;
+    --bg-sidebar-folders: #ffffff;
+    --bg-sidebar-notes: #f9f9f9;
+    --bg-editor: #ffffff;
+    --bg-input: #ffffff;
+    --bg-card: #ffffff;
+    --border-main: #e0e0e0;
+    --text-main: #1a1a1a;
+    --text-secondary: #4b5563;
+    --text-header: #ffffff;
+    --primary: #193daa;
+    --accent: #2563eb;
+    --hover: #f3f4f6;
+    --selected: #eff6ff;
+  }
+
+  .dark {
+    --bg-app: #050505;
+    --bg-header: #000000;
+    --bg-sidebar-folders: #0a0a0a;
+    --bg-sidebar-notes: #111111;
+    --bg-editor: #111111;
+    --bg-input: #1a1c1e;
+    --bg-card: #1a1c1e;
+    --border-main: #1f2937;
+    --text-main: #f3f4f6;
+    --text-secondary: #9ca3af;
+    --text-header: #ffffff;
+    --primary: #3b82f6;
+    --accent: #60a5fa;
+    --hover: #1f2937;
+    --selected: #1e3a8a;
+  }
+}
+
 :root {
   --primary: #193daa;
   --light-bg: #f5f5f5;
