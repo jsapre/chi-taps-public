@@ -3,6 +3,10 @@
 import { useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import Editor from "@/components/Editor";
+import TitleBar from "@/components/TitleBar";
+import About from "@/components/About";
+import Technology from "@/components/Technology";
+import ProfileModal from "@/components/auth/ProfileModal";
 import { Note } from "@/lib/types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
@@ -12,6 +16,9 @@ export default function Home() {
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  const [activeTab, setActiveTab] = useState<'notes' | 'about' | 'technology'>('notes');
+  const [showProfile, setShowProfile] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const handleSelectFolder = (id: string | null) => {
     if (isDirty && !confirm("Unsaved changes will be lost. Continue?")) {
@@ -49,11 +56,6 @@ export default function Home() {
 
   const handleNoteSaved = (savedNote: Note) => {
     setSelectedNote(savedNote);
-    // We need to trigger Sidebar refresh? 
-    // Ideally Sidebar should lift state too, but for MVP let's force refresh via a key or ref?
-    // Or better: Sidebar should depend on selectedNote to update its list? 
-    // Actually, Sidebar fetches its own notes. 
-    // Let's pass a refresh trigger to sidebar.
     setRefreshKey(prev => prev + 1);
   };
 
@@ -126,36 +128,56 @@ export default function Home() {
     }
   };
 
-  const [refreshKey, setRefreshKey] = useState(0);
-
-  if (!user) return null;
+  // if (!user) return null;
 
   return (
-    <div className="flex h-screen bg-[#f1f1f1] overflow-hidden">
-      <Sidebar
+    <div className="flex flex-col h-screen bg-[#050505] overflow-hidden">
+      <TitleBar
+        activeTab={user ? activeTab : 'about'}
+        onTabChange={(tab) => {
+          if (isDirty && !confirm("Unsaved changes will be lost. Continue?")) return;
+          setActiveTab(tab as any);
+        }}
+        onProfileClick={() => setShowProfile(true)}
         refreshTrigger={refreshKey}
-        selectedFolderId={selectedFolderId}
-        selectedNoteId={selectedNote?.id || null}
-        onSelectFolder={handleSelectFolder}
-        onSelectNote={handleSelectNote}
-        onNewNote={handleNewNote}
-        onUpload={handleUpload}
-        onCreateFolder={handleCreateFolder}
-        onDeleteFolder={handleDeleteFolder}
-        onRenameFolder={handleRenameFolder}
-        onBulkDelete={handleBulkDelete}
-        onMoveNotes={handleMoveNotes}
       />
-      <div className="flex-1 overflow-y-auto">
-        <Editor
-          note={selectedNote}
-          folderId={selectedFolderId}
-          onSave={handleNoteSaved}
-          onDelete={handleNoteDeleted}
-          isDirty={isDirty}
-          setIsDirty={setIsDirty}
-        />
+
+      <div className="flex-1 flex overflow-hidden">
+        {activeTab === 'notes' && user ? (
+          <>
+            <Sidebar
+              refreshTrigger={refreshKey}
+              selectedFolderId={selectedFolderId}
+              selectedNoteId={selectedNote?.id || null}
+              onSelectFolder={handleSelectFolder}
+              onSelectNote={handleSelectNote}
+              onNewNote={handleNewNote}
+              onUpload={handleUpload}
+              onCreateFolder={handleCreateFolder}
+              onDeleteFolder={handleDeleteFolder}
+              onRenameFolder={handleRenameFolder}
+              onBulkDelete={handleBulkDelete}
+              onMoveNotes={handleMoveNotes}
+            />
+            <div className="flex-1 overflow-y-auto">
+              <Editor
+                note={selectedNote}
+                folderId={selectedFolderId}
+                onSave={handleNoteSaved}
+                onDelete={handleNoteDeleted}
+                isDirty={isDirty}
+                setIsDirty={setIsDirty}
+              />
+            </div>
+          </>
+        ) : (activeTab === 'about' || !user) ? (
+          <About />
+        ) : (
+          <Technology />
+        )}
       </div>
+
+      <ProfileModal isOpen={showProfile} onClose={() => setShowProfile(false)} />
     </div>
   );
 }

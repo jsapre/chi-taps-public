@@ -5,7 +5,7 @@ import { Plus, Search, Upload, Folder as FolderIcon, Trash2, Edit2, LogOut, User
 import { api } from "@/lib/api";
 import { Folder, Note } from "@/lib/types";
 import { useAuth } from "@/context/AuthContext";
-import ProfileModal from "@/components/auth/ProfileModal";
+
 
 type SidebarProps = {
     selectedFolderId: string | null;
@@ -37,7 +37,7 @@ export default function Sidebar({
     refreshTrigger
 }: SidebarProps) {
     const { user, logout } = useAuth();
-    const [showProfile, setShowProfile] = useState(false);
+
 
     const [folders, setFolders] = useState<Folder[]>([]);
     const [notes, setNotes] = useState<Note[]>([]);
@@ -201,12 +201,12 @@ export default function Sidebar({
     return (
         <div className="flex h-full relative">
             {/* Folder Sidebar */}
-            <aside className="w-[250px] bg-[var(--light-bg)] border-r border-[var(--border)] flex flex-col m-[10px] rounded-lg shadow-sm">
-                <div className="p-4 flex justify-between items-center border-b border-[var(--border)]">
-                    <h3 className="text-lg font-semibold text-[var(--primary)]">Folders</h3>
+            <aside className="w-[250px] bg-[#0a0a0a] border-r border-gray-800 flex flex-col m-[10px] rounded-lg shadow-sm">
+                <div className="p-4 flex justify-between items-center border-b border-gray-800">
+                    <h3 className="text-lg font-semibold text-gray-200">Folders</h3>
                     <button
                         onClick={handleCreateFolder}
-                        className="p-1 hover:bg-[var(--hover)] rounded text-[var(--text-light)] transition-colors"
+                        className="p-1 hover:bg-gray-800 rounded text-gray-400 transition-colors"
                     >
                         <Plus size={20} />
                     </button>
@@ -217,9 +217,9 @@ export default function Sidebar({
                             setSelectedNoteIds([]);
                             onSelectFolder(null);
                         }}
-                        className={`p-3 border-b border-[var(--border)] cursor-pointer font-medium transition-colors ${selectedFolderId === null ? 'bg-[var(--selected)] border-l-4 border-l-[var(--primary)]' : 'hover:bg-[var(--hover)]'}`}
+                        className={`p-3 border-b border-gray-800 cursor-pointer font-medium transition-colors ${selectedFolderId === null ? 'bg-gray-800 border-l-4 border-l-blue-500' : 'hover:bg-gray-900'}`}
                     >
-                        <span className={selectedFolderId === null ? 'text-[var(--primary)]' : ''}>All Notes</span>
+                        <span className={selectedFolderId === null ? 'text-blue-400' : 'text-gray-400'}>All Notes</span>
                     </li>
 
                     {folders.map(folder => (
@@ -229,13 +229,13 @@ export default function Sidebar({
                                 setSelectedNoteIds([]);
                                 onSelectFolder(folder.id);
                             }}
-                            className={`p-3 border-b border-[var(--border)] cursor-pointer flex justify-between group transition-colors ${selectedFolderId === folder.id ? 'bg-[var(--selected)] border-l-4 border-l-[var(--primary)]' : 'hover:bg-[var(--hover)]'}`}
+                            className={`p-3 border-b border-gray-800 cursor-pointer flex justify-between group transition-colors ${selectedFolderId === folder.id ? 'bg-gray-800 border-l-4 border-l-blue-500' : 'hover:bg-gray-900'}`}
                         >
-                            <span className={selectedFolderId === folder.id ? 'text-[var(--primary)]' : ''}>{folder.name}</span>
+                            <span className={selectedFolderId === folder.id ? 'text-blue-400' : 'text-gray-400'}>{folder.name}</span>
                             <div className="flex gap-1 group-hover:opacity-100 opacity-60 transition-opacity">
                                 <button
                                     onClick={(e) => handleRenameFolder(e, folder.id, folder.name)}
-                                    className="text-gray-400 hover:text-[var(--primary)]"
+                                    className="text-gray-600 hover:text-blue-400"
                                     title="Rename"
                                 >
                                     <Edit2 size={14} />
@@ -252,47 +252,11 @@ export default function Sidebar({
                     ))}
                 </ul>
 
-                {quotaInfo && (
-                    <div className="p-3 border-t border-[var(--border)] bg-gray-50/50">
-                        <div className="flex justify-between items-center text-[10px] font-bold text-gray-500 mb-1 leading-none">
-                            <span>STORAGE</span>
-                            <span>{(quotaInfo.used / (1024 * 1024)).toFixed(3)}MB / {(quotaInfo.total / (1024 * 1024)).toFixed(3)}MB</span>
-                        </div>
-                        <div className="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                            <div
-                                className={`h-full transition-all duration-300 ${(quotaInfo.used / quotaInfo.total) > 0.9 ? 'bg-red-500' :
-                                    (quotaInfo.used / quotaInfo.total) > 0.7 ? 'bg-amber-500' : 'bg-[var(--primary)]'
-                                    }`}
-                                style={{ width: `${Math.min(100, (quotaInfo.used / quotaInfo.total) * 100)}%` }}
-                            />
-                        </div>
-                    </div>
-                )}
-
-                {/* Profile Section */}
-                <div
-                    onClick={() => setShowProfile(true)}
-                    className="p-3 border-t border-[var(--border)] bg-gray-50 flex items-center justify-between cursor-pointer hover:bg-gray-100 transition-colors"
-                >
-                    <div className="flex items-center gap-2 overflow-hidden">
-                        <div className="bg-[var(--primary)] text-white p-1 rounded-full">
-                            <UserIcon size={16} />
-                        </div>
-                        <span className="text-sm font-medium truncate text-gray-700">{user?.username || "Guest User"}</span>
-                    </div>
-                    <button
-                        onClick={(e) => { e.stopPropagation(); logout(); }}
-                        className="p-1.5 hover:bg-white rounded text-gray-500 hover:text-red-500 transition-colors shadow-sm border border-transparent hover:border-gray-200"
-                        title="Logout"
-                    >
-                        <LogOut size={16} />
-                    </button>
-                </div>
             </aside>
 
             {/* Notes Sidebar */}
-            <aside className="w-[300px] bg-white border border-[var(--border)] flex flex-col m-[10px_10px_10px_0] rounded-lg shadow-sm">
-                <div className="p-4 border-b border-[var(--border)] flex flex-col gap-2 bg-gray-50/50">
+            <aside className="w-[300px] bg-[#111111] border border-gray-800 flex flex-col m-[10px_10px_10px_0] rounded-lg shadow-sm">
+                <div className="p-4 border-b border-gray-800 flex flex-col gap-2 bg-[#0d0d0d]">
                     {selectedNoteIds.length > 0 ? (
                         <div className="flex items-center justify-between w-full">
                             <span className="text-sm font-semibold text-[var(--primary)]">{selectedNoteIds.length} Selected</span>
@@ -329,7 +293,7 @@ export default function Sidebar({
                                         onChange={e => setSearchQuery(e.target.value)}
                                         onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
                                         placeholder="Search content..."
-                                        className="pl-8 pr-8 py-1 text-sm border rounded flex-1 focus:border-[var(--primary)] outline-none"
+                                        className="pl-8 pr-8 py-1 text-sm border border-gray-700 bg-gray-900 text-gray-100 rounded flex-1 focus:border-blue-500 outline-none"
                                     />
                                     <Search size={14} className="absolute left-2 top-2 text-gray-400" />
                                     {(searchQuery || keywordSearch || startDate || endDate) && (
@@ -345,7 +309,7 @@ export default function Sidebar({
 
                             {/* Advanced Search Filters */}
                             {showAdvancedSearch && (
-                                <div className="flex flex-col gap-2 p-2 bg-gray-50 rounded border">
+                                <div className="flex flex-col gap-2 p-2 bg-[#0d0d0d] rounded border border-gray-800">
                                     <div className="flex flex-col gap-1">
                                         <label htmlFor="keyword-search" className="text-[10px] font-bold text-gray-500 uppercase">Keywords</label>
                                         <input
@@ -353,7 +317,7 @@ export default function Sidebar({
                                             value={keywordSearch}
                                             onChange={e => setKeywordSearch(e.target.value)}
                                             placeholder="Comma separated..."
-                                            className="px-2 py-1 text-xs border rounded"
+                                            className="px-2 py-1 text-xs border border-gray-700 bg-gray-900 text-gray-100 rounded"
                                         />
                                     </div>
                                     <div className="flex gap-2">
@@ -364,17 +328,17 @@ export default function Sidebar({
                                                 type="date"
                                                 value={startDate}
                                                 onChange={e => setStartDate(e.target.value)}
-                                                className="w-full px-2 py-1 text-xs border rounded"
+                                                className="w-full px-2 py-1 text-xs border border-gray-700 bg-gray-900 text-gray-100 rounded"
                                             />
                                         </div>
                                         <div className="flex-1 flex flex-col gap-1">
-                                            <label htmlFor="end-date" className="text-[10px] font-bold text-gray-500 uppercase">To</label>
+                                            <label htmlFor="end-date" className="text-[10px] font-bold text-gray-500 uppercase">From</label>
                                             <input
                                                 id="end-date"
                                                 type="date"
                                                 value={endDate}
                                                 onChange={e => setEndDate(e.target.value)}
-                                                className="w-full px-2 py-1 text-xs border rounded"
+                                                className="w-full px-2 py-1 text-xs border border-gray-700 bg-gray-900 text-gray-100 rounded"
                                             />
                                         </div>
                                     </div>
@@ -385,7 +349,7 @@ export default function Sidebar({
                             <div className="flex gap-2 items-center">
                                 <button
                                     onClick={() => setShowAdvancedSearch(!showAdvancedSearch)}
-                                    className="p-1 text-xs hover:bg-gray-100 rounded text-gray-600 border"
+                                    className="p-1 text-xs hover:bg-gray-800 rounded text-gray-400 border border-gray-700"
                                     title="Advanced Search"
                                 >
                                     {showAdvancedSearch ? "−" : "+"}
@@ -410,14 +374,14 @@ export default function Sidebar({
                                 />
                                 <button
                                     onClick={() => fileInputRef.current?.click()}
-                                    className="p-1 hover:bg-[var(--hover)] rounded text-[var(--text-light)] transition-colors"
+                                    className="p-1 hover:bg-gray-800 rounded text-gray-400 transition-colors"
                                     title="Upload"
                                 >
                                     <Upload size={18} />
                                 </button>
                                 <button
                                     onClick={onNewNote}
-                                    className="p-1 hover:bg-[var(--hover)] rounded text-[var(--text-light)] transition-colors"
+                                    className="p-1 hover:bg-gray-800 rounded text-gray-400 transition-colors"
                                     title="New Note"
                                 >
                                     <Plus size={18} />
@@ -427,7 +391,7 @@ export default function Sidebar({
                     )}
                 </div>
 
-                <div className="bg-[var(--hover)] px-4 py-2 text-xs font-semibold text-gray-500 border-b border-[var(--border)]">
+                <div className="bg-[#0d0d0d] px-4 py-2 text-xs font-semibold text-gray-400 border-b border-gray-800">
                     {searchQuery ? `Search Results` : (selectedFolderId ? folders.find(f => f.id === selectedFolderId)?.name || 'Folder' : 'All Notes')}
                 </div>
 
@@ -439,7 +403,7 @@ export default function Sidebar({
                                 setSelectedNoteIds([]); // Clear selection when opening a note
                                 onSelectNote(note);
                             }}
-                            className={`p-3 border-b border-[var(--border)] cursor-pointer transition-colors flex gap-2 items-start ${selectedNoteId === note.id ? 'bg-[var(--selected)]' : 'hover:bg-[var(--hover)]'}`}
+                            className={`p-3 border-b border-gray-800 cursor-pointer transition-colors flex gap-2 items-start ${selectedNoteId === note.id ? 'bg-gray-800' : 'hover:bg-gray-900'}`}
                         >
                             <input
                                 type="checkbox"
@@ -449,7 +413,7 @@ export default function Sidebar({
                                 className="mt-1.5 cursor-pointer"
                             />
                             <div className="flex-1 overflow-hidden">
-                                <div className="font-medium truncate text-gray-800">{note.title || "Untitled"}</div>
+                                <div className="font-medium truncate text-gray-200">{note.title || "Untitled"}</div>
                                 <div className="text-xs text-gray-500 font-mono mt-1">
                                     {new Date(note.updated_at || note.created_at || "").toLocaleDateString()} {new Date(note.updated_at || note.created_at || "").toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                 </div>
@@ -465,32 +429,32 @@ export default function Sidebar({
             {/* Move Notes Modal */}
             {
                 showMoveModal && (
-                    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
-                        <div className="bg-white p-6 rounded-lg shadow-xl w-[400px] max-w-[90%]">
-                            <h3 className="text-lg font-bold mb-4">Move {selectedNoteIds.length} Note(s)</h3>
-                            <label className="block text-sm font-semibold text-gray-600 mb-2">
+                    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center">
+                        <div className="bg-[#111111] p-6 rounded-lg shadow-xl w-[400px] max-w-[90%] border border-gray-800">
+                            <h3 className="text-lg font-bold mb-4 text-gray-100">Move {selectedNoteIds.length} Note(s)</h3>
+                            <label className="block text-sm font-semibold text-gray-400 mb-2">
                                 Select Destination Folder:
                             </label>
                             <select
                                 value={selectedDestFolder}
                                 onChange={e => setSelectedDestFolder(e.target.value)}
-                                className="w-full border rounded p-2 mb-4"
+                                className="w-full border border-gray-700 bg-gray-900 text-gray-100 rounded p-2 mb-4"
                             >
                                 <option value="">-- Select Folder --</option>
                                 {folders.filter(f => f.id !== selectedFolderId).map(folder => (
-                                    <option key={folder.id} value={folder.id}>{folder.name}</option>
+                                    <option key={folder.id} value={folder.id} className="bg-gray-900 text-gray-100">{folder.name}</option>
                                 ))}
                             </select>
                             <div className="flex gap-2 justify-end">
                                 <button
                                     onClick={() => { setShowMoveModal(false); setSelectedDestFolder(""); }}
-                                    className="px-4 py-2 border rounded text-gray-600 hover:bg-gray-50"
+                                    className="px-4 py-2 border border-gray-700 rounded text-gray-400 hover:bg-gray-800"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     onClick={handleBulkMove}
-                                    className="px-4 py-2 bg-[var(--primary)] text-white rounded hover:opacity-90"
+                                    className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
                                 >
                                     Move
                                 </button>
@@ -500,7 +464,7 @@ export default function Sidebar({
                 )
             }
 
-            <ProfileModal isOpen={showProfile} onClose={() => setShowProfile(false)} />
+
         </div >
     );
 }

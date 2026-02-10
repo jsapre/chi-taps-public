@@ -142,81 +142,92 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
     };
 
     return (
-        <main className="flex-1 bg-white border border-[var(--border)] m-[10px_10px_10px_0] rounded-lg p-8 flex flex-col shadow-sm min-h-full">
-            <div className="border-b border-[var(--border)] pb-4 mb-4 flex justify-between items-start">
-                <div className="flex-1 mr-4">
-                    <input
-                        type="text"
-                        placeholder="Title"
-                        value={title || ""}
-                        maxLength={100}
-                        onChange={e => { setTitle(e.target.value); setIsDirty(true); }}
-                        className="text-3xl font-bold w-full outline-none bg-transparent placeholder-gray-300 text-[var(--text)]"
-                    />
-                    <input
-                        type="text"
-                        placeholder="Keywords (comma separated)"
-                        value={keywords || ""}
-                        maxLength={100}
-                        onChange={e => { setKeywords(e.target.value); setIsDirty(true); }}
-                        className="text-sm mt-2 text-[var(--text-light)] w-full outline-none bg-transparent"
-                    />
-                </div>
-                <div className="flex flex-col items-end gap-2 shrink-0">
-                    <div className="flex items-center gap-2">
-                        {isDirty && <span className="text-amber-500 text-xs font-bold">Unsaved</span>}
-                        <span className="text-xs text-[var(--text-light)] font-mono">
-                            {note.updated_at && note.updated_at !== "0001-01-01T00:00:00Z" ? new Date(note.updated_at).toLocaleString() : 'New Draft'}
-                        </span>
+        <div className="flex-1 bg-[#111111] border border-gray-800 m-[10px_10px_10px_0] rounded-[2.5rem] p-10 flex flex-col shadow-sm min-h-full">
+            <div className="flex gap-6 items-start mb-8">
+                <div className="flex-1 space-y-6">
+                    {/* Title Row */}
+                    <div className="flex items-center gap-6">
+                        <label className="text-gray-300 font-bold text-xl min-w-[100px]">Title</label>
+                        <input
+                            type="text"
+                            placeholder="Title..."
+                            value={title || ""}
+                            maxLength={100}
+                            onChange={e => { setTitle(e.target.value); setIsDirty(true); }}
+                            className="flex-1 bg-[#1a1c1e] border border-gray-700 rounded-md px-4 py-2 text-gray-100 outline-none focus:border-blue-500 font-semibold"
+                        />
                     </div>
-                    <div className="flex gap-2">
+                    {/* Keywords Row */}
+                    <div className="flex items-center gap-6">
+                        <label className="text-gray-300 font-bold text-xl min-w-[100px]">Keywords</label>
+                        <input
+                            type="text"
+                            placeholder="Keywords..."
+                            value={keywords || ""}
+                            maxLength={100}
+                            onChange={e => { setKeywords(e.target.value); setIsDirty(true); }}
+                            className="flex-1 bg-[#1a1c1e] border border-gray-700 rounded-md px-4 py-2 text-gray-100 outline-none focus:border-blue-500 font-medium max-w-[600px]"
+                        />
+                    </div>
+                </div>
+
+                {/* Status/Time Box */}
+                <div className="bg-[#1a1c1e] border border-gray-700 rounded-2xl p-4 min-w-[220px] h-[120px] flex flex-col items-center justify-center text-center shadow-sm">
+                    <div className="text-[10px] font-mono text-gray-400 mb-4">
+                        {note.updated_at && note.updated_at !== "0001-01-01T00:00:00Z" ? new Date(note.updated_at).toLocaleString() : 'New Draft'}
+                    </div>
+                    <div className="flex gap-4">
                         <button
                             onClick={handleSave}
                             disabled={!isDirty || isSaving}
-                            className="bg-[var(--primary)] text-white px-4 py-1.5 rounded text-sm font-bold hover:opacity-90 transition-opacity shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="px-6 py-2 bg-blue-600 text-white rounded-md text-xs font-black hover:bg-blue-700 disabled:opacity-30 transition-colors"
                         >
-                            {isSaving ? 'Saving...' : 'Save'}
+                            {isSaving ? 'SAVING...' : 'SAVE'}
                         </button>
                         <button
                             onClick={handleDelete}
-                            className="text-red-500 border border-red-200 px-3 py-1.5 rounded text-sm hover:bg-red-50 hover:border-red-300 transition-all"
+                            className="px-6 py-2 bg-red-600 text-white rounded-md text-xs font-black hover:bg-red-700 transition-colors"
                         >
-                            Delete
+                            DELETE
                         </button>
                     </div>
+                    {isDirty && <div className="mt-2 text-[8px] font-black text-amber-500 italic">UNSAVED CHANGES</div>}
                 </div>
             </div>
 
-            {note.is_binary ? (
-                <div className="flex-1 flex flex-col items-center justify-center bg-gray-50 border border-dashed border-gray-300 rounded m-2">
-                    <span className="text-gray-500 mb-4 text-center px-4">
-                        This is a binary file ({note.mime_type || 'Unknown Type'})
-                        <br />
-                        Preview not available.
-                    </span>
-                    <button
-                        onClick={() => api.download(`/notes/${note.id}/download`, note.title || 'download')}
-                        className="bg-[var(--primary)] text-white px-6 py-2 rounded font-bold hover:opacity-90"
-                    >
-                        Download File
-                    </button>
-                </div>
-            ) : (
-                <>
-                    <textarea
-                        ref={textareaRef}
-                        className="w-full resize-none outline-none text-lg leading-relaxed bg-transparent text-[var(--text)] overflow-hidden min-h-[100px]"
-                        placeholder="Start typing..."
-                        value={body || ""}
-                        onChange={e => { setBody(e.target.value); setIsDirty(true); }}
-                    ></textarea>
-
-                    <div className="flex justify-between items-center text-xs text-[var(--text-light)] mt-4 pt-2 border-t border-gray-100">
-                        <span className="opacity-50">{new TextEncoder().encode(body).length} bytes</span>
-                        <span className="opacity-50">Words: {body.split(/\s+/).filter(w => w.length > 0).length}</span>
+            {/* Main Body Area */}
+            <div className="flex-1 bg-[#1a1c1e] border-2 border-[#D97706] rounded-2xl p-6 flex flex-col shadow-inner overflow-hidden relative min-h-[400px]">
+                {note.is_binary ? (
+                    <div className="flex-1 flex flex-col items-center justify-center bg-[#25282c] border border-dashed border-gray-600 rounded-xl">
+                        <span className="text-gray-400 mb-6 text-center px-4 font-medium">
+                            This is a binary file ({note.mime_type || 'Unknown Type'})
+                            <br />
+                            <span className="text-xs opacity-60">Preview not available.</span>
+                        </span>
+                        <button
+                            onClick={() => api.download(`/notes/${note.id}/download`, note.title || 'download')}
+                            className="bg-[#D97706] text-black px-8 py-2.5 rounded-lg font-black hover:bg-amber-500 transition-colors shadow-lg"
+                        >
+                            DOWNLOAD FILE
+                        </button>
                     </div>
-                </>
-            )}
-        </main>
+                ) : (
+                    <>
+                        <textarea
+                            ref={textareaRef}
+                            className="w-full h-full resize-none outline-none text-lg leading-relaxed bg-transparent text-gray-200 placeholder-gray-600 font-medium"
+                            placeholder="Note body edit area / binary note as per current UI"
+                            value={body || ""}
+                            onChange={e => { setBody(e.target.value); setIsDirty(true); }}
+                        ></textarea>
+
+                        <div className="absolute bottom-4 right-6 flex gap-4 text-[10px] font-black text-gray-500 uppercase tracking-widest opacity-40">
+                            <span>{new TextEncoder().encode(body).length} Bytes</span>
+                            <span>{body.split(/\s+/).filter(w => w.length > 0).length} Words</span>
+                        </div>
+                    </>
+                )}
+            </div>
+        </div>
     );
 }
