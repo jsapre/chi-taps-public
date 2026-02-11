@@ -11,15 +11,17 @@ type EditorProps = {
     folderId: string | null;
     isDirty: boolean;
     setIsDirty: (dirty: boolean) => void;
+    searchTerms?: string[];
 };
 
-export default function Editor({ note, onSave, onDelete, folderId, isDirty, setIsDirty }: EditorProps) {
+export default function Editor({ note, onSave, onDelete, folderId, isDirty, setIsDirty, searchTerms = [] }: EditorProps) {
     const [title, setTitle] = useState("");
     const [body, setBody] = useState("");
     const [keywords, setKeywords] = useState("");
     const [isSaving, setIsSaving] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const backdropRef = useRef<HTMLDivElement>(null);
 
     // Sync state when note changes
     useEffect(() => {
@@ -54,13 +56,44 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
         setIsDirty(false);
     }, [note]);
 
-    // Auto-resize textarea
-    useEffect(() => {
-        if (textareaRef.current) {
-            textareaRef.current.style.height = "auto";
-            textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+
+    // Handle scroll sync
+    const handleScroll = () => {
+        if (textareaRef.current && backdropRef.current) {
+            backdropRef.current.scrollTop = textareaRef.current.scrollTop;
+            backdropRef.current.scrollLeft = textareaRef.current.scrollLeft;
         }
-    }, [body, note]);
+    };
+
+    const getHighlightedText = () => {
+        if (!body) return "";
+        if (!searchTerms || searchTerms.length === 0) return body
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+
+        // Escape regex special characters
+        const escapedTerms = searchTerms
+            .filter(t => t.length > 0)
+            .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+        if (escapedTerms.length === 0) return body
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+
+        const regex = new RegExp(`(${escapedTerms.join('|')})`, 'gi');
+
+        // We need to escape HTML in the original text first to prevent XSS and broken tags
+        const escapedBody = body
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+
+        return escapedBody.replace(regex, '<mark class="bg-yellow-400 text-black rounded-sm">$1</mark>');
+    };
 
     if (!note && !folderId) {
         return (
@@ -106,18 +139,6 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
                 savedNote = await api.patch<Note>(`/notes/${note.id}`, payload);
             }
             onSave(savedNote);
-            // Updating props will trigger useEffect, but we need to ensure local state is preserved or synced correctly.
-            // Actually, if we update 'note' prop, the useEffect at line 22 runs.
-            // If 'savedNote' has empty body (which it shouldn't), that's a backend issue.
-            // BUT, wait. 'handleNoteSaved' in page.tsx updates 'selectedNote'.
-            // Then 'Editor' re-renders with new 'note' prop.
-            // Then useEffect runs: setTitle(note.title), setBody(note.body_text).
-            // If backend returns empty body, it clears it.
-            // Check if backend returns body. Previous debugging said: "UpdateNote handler was not returning a JSON body".
-            // That was fixed? "Return updated note in UpdateNote handler." - Yes.
-            // Maybe the issue is state race condition.
-            // Let's rely on local state if IDs match? No, successful save should be truth.
-            // Let's fix the Date issue first.
             setIsDirty(false);
         } catch (e) {
             alert('Failed to save: ' + (e as Error).message);
@@ -153,7 +174,7 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
                     </div>
                     {/* Keywords Row */}
                     <div className="flex items-center gap-6">
-                        <label className="text-[var(--text-main)] font-black text-xl min-w-[100px] uppercase tracking-tighter">Keywords</label>
+                        <label className="text-[var(--text-main)] font-black text-xl min-w-[100px] uppercase tracking-tighter">Tags</label>
                         <input
                             type="text"
                             placeholder="Keywords..."
@@ -206,20 +227,30 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
                         </button>
                     </div>
                 ) : (
-                    <>
+                    <div className="relative flex-1 w-full h-full">
+                        {/* Backdrop layer for highlighting */}
+                        <div
+                            ref={backdropRef}
+                            className="absolute inset-0 w-full h-full whitespace-pre-wrap break-words text-lg leading-relaxed font-medium p-0 text-transparent pointer-events-none select-none overflow-y-auto"
+                            aria-hidden="true"
+                            dangerouslySetInnerHTML={{ __html: getHighlightedText() + "\n" }}
+                        ></div>
+
+                        {/* Actual Textarea layer */}
                         <textarea
                             ref={textareaRef}
-                            className="w-full h-full resize-none outline-none text-lg leading-relaxed bg-transparent text-[var(--text-main)] placeholder-[var(--text-secondary)] font-medium"
+                            onScroll={handleScroll}
+                            className="absolute inset-0 w-full h-full resize-none outline-none text-lg leading-relaxed bg-transparent text-[var(--text-main)] placeholder-[var(--text-secondary)] font-medium p-0 z-10 overflow-y-auto"
                             placeholder="Start typing your note..."
                             value={body || ""}
                             onChange={e => { setBody(e.target.value); setIsDirty(true); }}
                         ></textarea>
 
-                        <div className="absolute top-6 right-8 flex gap-6 text-[11px] font-black text-[var(--accent)] uppercase tracking-[0.2em] bg-[var(--bg-editor)]/80 px-4 py-1.5 rounded-full border border-[var(--border-main)] shadow-sm z-10 transition-all">
+                        <div className="absolute top-6 right-8 flex gap-6 text-[11px] font-black text-[var(--accent)] uppercase tracking-[0.2em] bg-[var(--bg-editor)]/80 px-4 py-1.5 rounded-full border border-[var(--border-main)] shadow-sm z-20 transition-all pointer-events-none">
                             <span>{new TextEncoder().encode(body).length} BYTES</span>
                             <span>{body.split(/\s+/).filter(w => w.length > 0).length} WORDS</span>
                         </div>
-                    </>
+                    </div>
                 )}
             </div>
         </div>

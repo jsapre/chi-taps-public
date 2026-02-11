@@ -19,6 +19,8 @@ type SidebarProps = {
     onRenameFolder: (id: string, newName: string) => Promise<void>;
     onBulkDelete: (ids: string[]) => Promise<void>;
     onMoveNotes: (noteIds: string[], folderId: string) => Promise<void>;
+    onSearchTermsChange?: (terms: string[]) => void;
+    onBeforeSearch?: () => boolean;
     refreshTrigger: number;
 };
 
@@ -34,6 +36,8 @@ export default function Sidebar({
     onRenameFolder,
     onBulkDelete,
     onMoveNotes,
+    onSearchTermsChange,
+    onBeforeSearch,
     refreshTrigger
 }: SidebarProps) {
     const { user, logout } = useAuth();
@@ -44,6 +48,7 @@ export default function Sidebar({
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
     const [quotaInfo, setQuotaInfo] = useState<{ used: number, total: number } | null>(null);
+    const [isSearchResult, setIsSearchResult] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Fetch folders on mount and refresh
@@ -163,8 +168,12 @@ export default function Sidebar({
     const [endDate, setEndDate] = useState("");
 
     const handleSearch = async () => {
+        if (onBeforeSearch && !onBeforeSearch()) return;
+
         if (!searchQuery.trim() && !keywordSearch.trim() && !startDate && !endDate) {
             // Clear search - reload current folder notes
+            setIsSearchResult(false);
+            onSearchTermsChange?.([]);
             const endpoint = selectedFolderId ? `/notes?folder_id=${selectedFolderId}` : '/notes';
             api.get<Note[]>(endpoint).then(data => setNotes(data || [])).catch(console.error);
             return;
@@ -184,6 +193,13 @@ export default function Sidebar({
                 return dB.getTime() - dA.getTime();
             });
             setNotes(sorted);
+            setIsSearchResult(true);
+
+            // Extract terms for highlighting
+            const terms: string[] = [];
+            if (searchQuery.trim()) terms.push(...searchQuery.trim().split(/\s+/));
+            if (keywordSearch.trim()) terms.push(...keywordSearch.trim().split(/\s*,\s*/));
+            onSearchTermsChange?.(terms);
         } catch (err) {
             console.error(err);
         }
@@ -195,6 +211,7 @@ export default function Sidebar({
         setStartDate("");
         setEndDate("");
         setShowAdvancedSearch(false);
+        setIsSearchResult(false);
         handleSearch();
     };
 
@@ -206,15 +223,17 @@ export default function Sidebar({
                     <h3 className="text-xs font-black uppercase tracking-[0.2em] text-[var(--text-secondary)]">Folders</h3>
                     <button
                         onClick={handleCreateFolder}
-                        className="p-1.5 hover:bg-[var(--hover)] rounded-xl text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-all"
+                        className="p-2 bg-[var(--accent)] hover:opacity-90 rounded-xl text-white transition-all shadow-lg shadow-blue-500/20"
+                        title="New Folder"
                     >
-                        <Plus size={20} />
+                        <Plus size={18} />
                     </button>
                 </div>
                 <ul className="flex-1 overflow-y-auto list-none">
                     <li
                         onClick={() => {
                             setSelectedNoteIds([]);
+                            setIsSearchResult(false);
                             onSelectFolder(null);
                         }}
                         className={`p-3 border-b border-[var(--border-main)] cursor-pointer font-bold text-xs tracking-widest transition-all ${selectedFolderId === null ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
@@ -227,6 +246,7 @@ export default function Sidebar({
                             key={folder.id}
                             onClick={() => {
                                 setSelectedNoteIds([]);
+                                setIsSearchResult(false);
                                 onSelectFolder(folder.id);
                             }}
                             className={`p-3 border-b border-[var(--border-main)] cursor-pointer flex justify-between group transition-all text-xs font-bold tracking-wide ${selectedFolderId === folder.id ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
@@ -256,7 +276,7 @@ export default function Sidebar({
 
             {/* Notes Sidebar */}
             <aside className="w-[300px] bg-[var(--bg-sidebar-notes)] border border-[var(--border-main)] flex flex-col m-[10px_10px_10px_0] rounded-2xl shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-[var(--border-main)] flex flex-col gap-3 bg-[var(--bg-app)]/50">
+                <div className="p-4 border-b border-[var(--border-main)] flex flex-col gap-4 bg-[var(--bg-app)]/50">
                     {selectedNoteIds.length > 0 ? (
                         <div className="flex items-center justify-between w-full bg-[var(--accent)]/10 p-2 rounded-xl">
                             <span className="text-xs font-black uppercase tracking-tighter text-[var(--accent)]">{selectedNoteIds.length} Selected</span>
@@ -283,8 +303,40 @@ export default function Sidebar({
                         </div>
                     ) : (
                         <>
+                            {/* Notes Header Row */}
+                            <div className="flex justify-between items-center">
+                                <h3 className="text-xs font-black uppercase tracking-[0.2em] text-[var(--text-secondary)]">Notes</h3>
+                                <div className="flex gap-2 items-center">
+                                    <input
+                                        type="file"
+                                        ref={fileInputRef}
+                                        className="hidden"
+                                        onChange={async (e) => {
+                                            if (e.target.files?.[0]) {
+                                                await onUpload(e.target.files[0]);
+                                                e.target.value = '';
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className="p-2 hover:bg-[var(--hover)] rounded-xl text-[var(--accent)] transition-all shadow-sm"
+                                        title="Upload"
+                                    >
+                                        <Upload size={18} />
+                                    </button>
+                                    <button
+                                        onClick={onNewNote}
+                                        className="p-2 bg-[var(--accent)] hover:opacity-90 rounded-xl text-white transition-all shadow-lg shadow-blue-500/20"
+                                        title="New Note"
+                                    >
+                                        <Plus size={18} />
+                                    </button>
+                                </div>
+                            </div>
+
                             {/* Search Input */}
-                            <div className="flex flex-col gap-1.5">
+                            <div className="flex flex-col gap-1.5 mt-2">
                                 <label htmlFor="fts-search" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Full Text Search</label>
                                 <div className="flex gap-2 relative">
                                     <input
@@ -311,7 +363,7 @@ export default function Sidebar({
                             {showAdvancedSearch && (
                                 <div className="flex flex-col gap-3 p-3 bg-[var(--bg-app)]/30 rounded-xl border border-[var(--border-main)]">
                                     <div className="flex flex-col gap-1.5">
-                                        <label htmlFor="keyword-search" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Keywords</label>
+                                        <label htmlFor="keyword-search" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">Tags</label>
                                         <input
                                             id="keyword-search"
                                             value={keywordSearch}
@@ -320,32 +372,32 @@ export default function Sidebar({
                                             className="px-3 py-2 text-xs border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
                                         />
                                     </div>
-                                    <div className="flex gap-3">
-                                        <div className="flex-1 flex flex-col gap-1.5">
+                                    <div className="flex gap-2">
+                                        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                                             <label htmlFor="start-date" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">From</label>
                                             <input
                                                 id="start-date"
                                                 type="date"
                                                 value={startDate}
                                                 onChange={e => setStartDate(e.target.value)}
-                                                className="w-full px-2 py-2 text-xs border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
+                                                className="w-full px-1.5 py-2 text-[10px] border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
                                             />
                                         </div>
-                                        <div className="flex-1 flex flex-col gap-1.5">
+                                        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                                             <label htmlFor="end-date" className="text-[9px] font-black text-[var(--text-secondary)] uppercase tracking-[0.2em] ml-1">To</label>
                                             <input
                                                 id="end-date"
                                                 type="date"
                                                 value={endDate}
                                                 onChange={e => setEndDate(e.target.value)}
-                                                className="w-full px-2 py-2 text-xs border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
+                                                className="w-full px-1.5 py-2 text-[10px] border border-[var(--border-main)] bg-[var(--bg-input)] text-[var(--text-main)] rounded-lg outline-none focus:border-[var(--accent)] transition-all"
                                             />
                                         </div>
                                     </div>
                                 </div>
                             )}
 
-                            {/* Action Buttons - All in one row */}
+                            {/* Search Button */}
                             <div className="flex gap-2 items-center">
                                 <button
                                     onClick={() => setShowAdvancedSearch(!showAdvancedSearch)}
@@ -360,39 +412,13 @@ export default function Sidebar({
                                 >
                                     Search
                                 </button>
-                                <div className="flex-1"></div>
-                                <input
-                                    type="file"
-                                    ref={fileInputRef}
-                                    className="hidden"
-                                    onChange={async (e) => {
-                                        if (e.target.files?.[0]) {
-                                            await onUpload(e.target.files[0]);
-                                            e.target.value = '';
-                                        }
-                                    }}
-                                />
-                                <button
-                                    onClick={() => fileInputRef.current?.click()}
-                                    className="p-2 hover:bg-[var(--hover)] rounded-xl text-[var(--accent)] transition-all shadow-sm"
-                                    title="Upload"
-                                >
-                                    <Upload size={18} />
-                                </button>
-                                <button
-                                    onClick={onNewNote}
-                                    className="p-2 bg-[var(--accent)] hover:opacity-90 rounded-xl text-white transition-all shadow-lg shadow-blue-500/20"
-                                    title="New Note"
-                                >
-                                    <Plus size={18} />
-                                </button>
                             </div>
                         </>
                     )}
                 </div>
 
                 <div className="bg-[var(--bg-app)]/30 px-4 py-2 text-[10px] font-black text-[var(--text-secondary)] border-b border-[var(--border-main)] uppercase tracking-[0.2em]">
-                    {searchQuery ? `Search Results` : (selectedFolderId ? folders.find(f => f.id === selectedFolderId)?.name || 'Folder' : 'All Notes')}
+                    {isSearchResult ? `Search Results` : (selectedFolderId ? folders.find(f => f.id === selectedFolderId)?.name || 'Folder' : 'All Notes')}
                 </div>
 
                 <ul className="flex-1 overflow-y-auto pt-2">

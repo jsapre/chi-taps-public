@@ -3,16 +3,18 @@
 import { useAuth } from "@/context/AuthContext";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { Moon, Sun, User as UserIcon, LogOut } from "lucide-react";
+import { Moon, Sun, User as UserIcon, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 type TitleBarProps = {
     activeTab: 'notes' | 'about' | 'technology';
     onTabChange: (tab: 'notes' | 'about' | 'technology') => void;
     onProfileClick: () => void;
     refreshTrigger?: number;
+    isSidebarOpen?: boolean;
+    onToggleSidebar?: () => void;
 };
 
-export default function TitleBar({ activeTab, onTabChange, onProfileClick, refreshTrigger }: TitleBarProps) {
+export default function TitleBar({ activeTab, onTabChange, onProfileClick, refreshTrigger, isSidebarOpen, onToggleSidebar }: TitleBarProps) {
     const { user, logout, theme, toggleTheme, setShowAuthModal } = useAuth();
     const [quota, setQuota] = useState<{ used: number; total: number } | null>(null);
 
@@ -33,6 +35,17 @@ export default function TitleBar({ activeTab, onTabChange, onProfileClick, refre
 
     return (
         <header className="flex items-center gap-3 p-3 bg-[var(--bg-header)] text-[var(--text-header)] h-[80px] shrink-0 font-sans shadow-xl border-b border-[var(--border-main)] overflow-x-auto overflow-y-hidden">
+            {/* Sidebar Toggle */}
+            {user && activeTab === 'notes' && (
+                <button
+                    onClick={onToggleSidebar}
+                    className="p-3 rounded-xl bg-[var(--bg-app)] border border-[var(--border-main)] text-[var(--text-secondary)] hover:text-[var(--text-main)] transition-all h-12 flex items-center justify-center shrink-0"
+                    title={isSidebarOpen ? "Hide Sidebar" : "Show Sidebar"}
+                >
+                    {isSidebarOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
+                </button>
+            )}
+
             {/* Logo */}
             <div
                 className="cursor-pointer hover:opacity-90 transition-all shrink-0"
@@ -88,7 +101,7 @@ export default function TitleBar({ activeTab, onTabChange, onProfileClick, refre
                 title={user ? "View Profile" : ""}
             >
                 {user ? (
-                    <div className="flex items-center gap-2 max-w-[200px]">
+                    <div className="flex items-center gap-2 max-w-[324px]">
                         <UserIcon size={16} className="text-[var(--accent)] shrink-0 group-hover:scale-110 transition-transform" />
                         <span className="text-[var(--text-main)] truncate">{user.username}</span>
                     </div>

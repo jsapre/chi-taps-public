@@ -19,6 +19,8 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<'notes' | 'about' | 'technology'>('notes');
   const [showProfile, setShowProfile] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [searchTerms, setSearchTerms] = useState<string[]>([]);
 
   const handleSelectFolder = (id: string | null) => {
     if (isDirty && !confirm("Unsaved changes will be lost. Continue?")) {
@@ -27,6 +29,7 @@ export default function Home() {
     setSelectedFolderId(id);
     setSelectedNote(null); // Clear note selection on folder change
     setIsDirty(false);
+    setSearchTerms([]); // Clear search terms on folder change
   };
 
   const handleSelectNote = (note: Note | null) => {
@@ -114,6 +117,15 @@ export default function Home() {
     }
   }
 
+  const handleBeforeSearch = () => {
+    if (isDirty && !confirm("Unsaved changes will be lost. Continue with search?")) {
+      return false;
+    }
+    setSelectedNote(null);
+    setIsDirty(false);
+    return true;
+  };
+
   const handleUpload = async (file: File) => {
     if (!selectedFolderId) {
       alert('Please select a target folder first.');
@@ -140,25 +152,30 @@ export default function Home() {
         }}
         onProfileClick={() => setShowProfile(true)}
         refreshTrigger={refreshKey}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
       />
 
       <div className="flex-1 flex overflow-hidden">
         {activeTab === 'notes' && user ? (
           <>
-            <Sidebar
-              refreshTrigger={refreshKey}
-              selectedFolderId={selectedFolderId}
-              selectedNoteId={selectedNote?.id || null}
-              onSelectFolder={handleSelectFolder}
-              onSelectNote={handleSelectNote}
-              onNewNote={handleNewNote}
-              onUpload={handleUpload}
-              onCreateFolder={handleCreateFolder}
-              onDeleteFolder={handleDeleteFolder}
-              onRenameFolder={handleRenameFolder}
-              onBulkDelete={handleBulkDelete}
-              onMoveNotes={handleMoveNotes}
-            />
+            <div className={`transition-all duration-300 ease-in-out flex ${isSidebarOpen ? 'w-auto' : 'w-0 overflow-hidden opacity-0'}`}>
+              <Sidebar
+                refreshTrigger={refreshKey}
+                selectedFolderId={selectedFolderId}
+                selectedNoteId={selectedNote?.id || null}
+                onSelectFolder={handleSelectFolder}
+                onSelectNote={handleSelectNote}
+                onNewNote={handleNewNote}
+                onUpload={handleUpload}
+                onCreateFolder={handleCreateFolder}
+                onDeleteFolder={handleDeleteFolder}
+                onRenameFolder={handleRenameFolder}
+                onBulkDelete={handleBulkDelete}
+                onMoveNotes={handleMoveNotes}
+                onSearchTermsChange={setSearchTerms}
+              />
+            </div>
             <div className="flex-1 overflow-y-auto">
               <Editor
                 note={selectedNote}
@@ -167,6 +184,7 @@ export default function Home() {
                 onDelete={handleNoteDeleted}
                 isDirty={isDirty}
                 setIsDirty={setIsDirty}
+                searchTerms={searchTerms}
               />
             </div>
           </>
@@ -178,6 +196,6 @@ export default function Home() {
       </div>
 
       <ProfileModal isOpen={showProfile} onClose={() => setShowProfile(false)} />
-    </div>
+    </div >
   );
 }
