@@ -8,6 +8,7 @@ import { useAuth } from "@/context/AuthContext";
 
 
 type SidebarProps = {
+    folders: Folder[];
     selectedFolderId: string | null;
     selectedNoteId: string | null;
     onSelectFolder: (id: string | null) => void;
@@ -25,6 +26,7 @@ type SidebarProps = {
 };
 
 export default function Sidebar({
+    folders,
     selectedFolderId,
     selectedNoteId,
     onSelectFolder,
@@ -43,7 +45,6 @@ export default function Sidebar({
     const { user, logout } = useAuth();
 
 
-    const [folders, setFolders] = useState<Folder[]>([]);
     const [notes, setNotes] = useState<Note[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
@@ -51,10 +52,9 @@ export default function Sidebar({
     const [isSearchResult, setIsSearchResult] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Fetch folders on mount and refresh
+    // Fetch quota on mount and refresh
     useEffect(() => {
         if (!user) return;
-        api.get<Folder[]>('/folders').then(data => setFolders(data || [])).catch(console.error);
         api.get<any>('/profile/quota').then(data => {
             if (data) {
                 setQuotaInfo({
@@ -89,8 +89,6 @@ export default function Sidebar({
         if (name) {
             try {
                 await onCreateFolder(name);
-                // Refresh folders
-                api.get<Folder[]>('/folders').then(data => setFolders(data || [])).catch(console.error);
             } catch (e) {
                 // Error already shown by parent
             }
@@ -100,17 +98,10 @@ export default function Sidebar({
     const handleDeleteFolder = async (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
         if (confirm("Delete this folder and all its notes?")) {
-            // Optimistic update
-            setFolders(prev => prev.filter(f => f.id !== id));
             if (selectedFolderId === id) onSelectFolder(null);
 
             // Actual delete
             await onDeleteFolder(id);
-            // No need to re-fetch if optimistic worked, but maybe safer to fetch? 
-            // Let's rely on refreshTrigger from parent if parent triggers it? 
-            // Parent 'onDeleteFolder' assumes it just calls API. 
-            // If we don't trigger refresh from parent, we should fetch here to be safe or just trust optimistic.
-            // Trust optimistic for UI responsiveness.
         }
     }
 
@@ -118,14 +109,10 @@ export default function Sidebar({
         e.stopPropagation();
         const newName = prompt("Enter new folder name:", oldName);
         if (newName && newName !== oldName) {
-            // Optimistic update
-            const originalFolders = [...folders];
-            setFolders(prev => prev.map(f => f.id === id ? { ...f, name: newName } : f));
             try {
                 await onRenameFolder(id, newName);
             } catch (e) {
-                // Revert optimistic update on 409 or any error
-                setFolders(originalFolders);
+                // Error handled by parent
             }
         }
     }
@@ -236,40 +223,46 @@ export default function Sidebar({
                             setIsSearchResult(false);
                             onSelectFolder(null);
                         }}
-                        className={`p-3 border-b border-[var(--border-main)] cursor-pointer font-bold text-xs tracking-widest transition-all ${selectedFolderId === null ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
+                        className={`p-3 border-b border-[var(--border-main)] cursor-pointer font-bold text-xs tracking-widest transition-all ${(!isSearchResult && selectedFolderId === null) ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
                     >
                         All Notes
                     </li>
 
-                    {folders.map(folder => (
-                        <li
-                            key={folder.id}
-                            onClick={() => {
-                                setSelectedNoteIds([]);
-                                setIsSearchResult(false);
-                                onSelectFolder(folder.id);
-                            }}
-                            className={`p-3 border-b border-[var(--border-main)] cursor-pointer flex justify-between group transition-all text-xs font-bold tracking-wide ${selectedFolderId === folder.id ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
-                        >
-                            <span className="truncate">{folder.name}</span>
-                            <div className="flex gap-1 group-hover:opacity-100 opacity-0 transition-opacity">
-                                <button
-                                    onClick={(e) => handleRenameFolder(e, folder.id, folder.name)}
-                                    className="text-[var(--text-secondary)] hover:text-[var(--accent)] p-1"
-                                    title="Rename"
-                                >
-                                    <Edit2 size={12} />
-                                </button>
-                                <button
-                                    onClick={(e) => handleDeleteFolder(e, folder.id)}
-                                    className="text-[var(--text-secondary)] hover:text-red-500 p-1"
-                                    title="Delete"
-                                >
-                                    <Trash2 size={12} />
-                                </button>
-                            </div>
-                        </li>
-                    ))}
+                    {folders.map(folder => {
+                        // Highlight if this folder is explicitly selected OR if a note from this folder is currently open (especially useful in search results)
+                        const isNoteFromThisFolderSelected = selectedNoteId && notes.find(n => n.id === selectedNoteId)?.folder_id === folder.id;
+                        const isHighlighted = isSearchResult ? isNoteFromThisFolderSelected : (selectedFolderId === folder.id || isNoteFromThisFolderSelected);
+
+                        return (
+                            <li
+                                key={folder.id}
+                                onClick={() => {
+                                    setSelectedNoteIds([]);
+                                    setIsSearchResult(false);
+                                    onSelectFolder(folder.id);
+                                }}
+                                className={`p-3 border-b border-[var(--border-main)] cursor-pointer flex justify-between group transition-all text-xs font-bold tracking-wide ${isHighlighted ? 'bg-[var(--selected)] border-l-4 border-l-[var(--accent)] text-[var(--accent)]' : 'hover:bg-[var(--hover)] text-[var(--text-secondary)]'}`}
+                            >
+                                <span className="truncate">{folder.name}</span>
+                                <div className="flex gap-1 group-hover:opacity-100 opacity-0 transition-opacity">
+                                    <button
+                                        onClick={(e) => handleRenameFolder(e, folder.id, folder.name)}
+                                        className="text-[var(--text-secondary)] hover:text-[var(--accent)] p-1"
+                                        title="Rename"
+                                    >
+                                        <Edit2 size={12} />
+                                    </button>
+                                    <button
+                                        onClick={(e) => handleDeleteFolder(e, folder.id)}
+                                        className="text-[var(--text-secondary)] hover:text-red-500 p-1"
+                                        title="Delete"
+                                    >
+                                        <Trash2 size={12} />
+                                    </button>
+                                </div>
+                            </li>
+                        );
+                    })}
                 </ul>
 
             </aside>
@@ -417,7 +410,7 @@ export default function Sidebar({
                     )}
                 </div>
 
-                <div className="bg-[var(--bg-app)]/30 px-4 py-2 text-[10px] font-black text-[var(--text-secondary)] border-b border-[var(--border-main)] uppercase tracking-[0.2em]">
+                <div className="bg-[var(--bg-app)]/30 px-4 py-2 text-[10px] font-black text-[var(--text-secondary)] border-b border-[var(--border-main)] tracking-[0.2em]">
                     {isSearchResult ? `Search Results` : (selectedFolderId ? folders.find(f => f.id === selectedFolderId)?.name || 'Folder' : 'All Notes')}
                 </div>
 

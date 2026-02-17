@@ -53,7 +53,7 @@ export default function TitleBar({ activeTab, onTabChange, onProfileClick, refre
                 title="TnChi.com"
             >
                 <img
-                    src="/logo.jpg"
+                    src="/logo.png"
                     alt="TnChi Logo"
                     className="h-12 w-12 rounded-xl object-cover border border-[var(--border-main)]"
                 />

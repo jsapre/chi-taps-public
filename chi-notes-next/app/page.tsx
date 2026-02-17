@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Sidebar from "@/components/Sidebar";
 import Editor from "@/components/Editor";
 import TitleBar from "@/components/TitleBar";
 import About from "@/components/About";
 import Technology from "@/components/Technology";
 import ProfileModal from "@/components/auth/ProfileModal";
-import { Note } from "@/lib/types";
+import { Note, Folder } from "@/lib/types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 
@@ -21,6 +21,23 @@ export default function Home() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [searchTerms, setSearchTerms] = useState<string[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+
+  // Effect to switch to Home tab after login
+  useEffect(() => {
+    if (user) {
+      setActiveTab('notes');
+    }
+  }, [!!user]);
+
+  // Fetch folders and sync
+  useEffect(() => {
+    if (!user) {
+      setFolders([]);
+      return;
+    }
+    api.get<Folder[]>('/folders').then(data => setFolders(data || [])).catch(console.error);
+  }, [user, refreshKey]);
 
   const handleSelectFolder = (id: string | null) => {
     if (isDirty && !confirm("Unsaved changes will be lost. Continue?")) {
@@ -36,6 +53,7 @@ export default function Home() {
     if (isDirty && note?.id !== selectedNote?.id && !confirm("Unsaved changes will be lost. Continue?")) {
       return;
     }
+
     setSelectedNote(note);
     setIsDirty(false);
   };
@@ -70,6 +88,7 @@ export default function Home() {
   const handleCreateFolder = async (name: string) => {
     try {
       await api.post('/folders', { name });
+      setRefreshKey(prev => prev + 1);
     } catch (e: any) {
       alert(e.message || "Failed to create folder");
       throw e;
@@ -92,6 +111,7 @@ export default function Home() {
   const handleRenameFolder = async (id: string, name: string) => {
     try {
       await api.patch(`/folders/${id}`, { name });
+      setRefreshKey(prev => prev + 1);
     } catch (e: any) {
       alert(e.message || "Failed to rename folder");
       throw e;
@@ -162,6 +182,7 @@ export default function Home() {
             <div className={`transition-all duration-300 ease-in-out flex ${isSidebarOpen ? 'w-auto' : 'w-0 overflow-hidden opacity-0'}`}>
               <Sidebar
                 refreshTrigger={refreshKey}
+                folders={folders}
                 selectedFolderId={selectedFolderId}
                 selectedNoteId={selectedNote?.id || null}
                 onSelectFolder={handleSelectFolder}
@@ -174,11 +195,13 @@ export default function Home() {
                 onBulkDelete={handleBulkDelete}
                 onMoveNotes={handleMoveNotes}
                 onSearchTermsChange={setSearchTerms}
+                onBeforeSearch={handleBeforeSearch}
               />
             </div>
             <div className="flex-1 overflow-y-auto">
               <Editor
                 note={selectedNote}
+                folders={folders}
                 folderId={selectedFolderId}
                 onSave={handleNoteSaved}
                 onDelete={handleNoteDeleted}

@@ -1,20 +1,21 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Note } from "@/lib/types";
+import { Note, Folder } from "@/lib/types";
 import { api } from "@/lib/api";
 
 type EditorProps = {
     note: Note | null;
     onSave: (note: Note) => void;
     onDelete: (id: string) => void;
+    folders: Folder[];
     folderId: string | null;
     isDirty: boolean;
     setIsDirty: (dirty: boolean) => void;
     searchTerms?: string[];
 };
 
-export default function Editor({ note, onSave, onDelete, folderId, isDirty, setIsDirty, searchTerms = [] }: EditorProps) {
+export default function Editor({ note, onSave, onDelete, folders, folderId, isDirty, setIsDirty, searchTerms = [] }: EditorProps) {
     const [title, setTitle] = useState("");
     const [body, setBody] = useState("");
     const [keywords, setKeywords] = useState("");
@@ -187,7 +188,10 @@ export default function Editor({ note, onSave, onDelete, folderId, isDirty, setI
                 </div>
 
                 {/* Status/Time Box */}
-                <div className="bg-[var(--bg-input)] border border-[var(--border-main)] rounded-2xl p-4 min-w-[220px] h-[120px] flex flex-col items-center justify-center text-center shadow-sm">
+                <div className="bg-[var(--bg-input)] border border-[var(--border-main)] rounded-2xl p-4 min-w-[220px] h-[130px] flex flex-col items-center justify-center text-center shadow-sm">
+                    <div className="text-[10px] font-mono text-[var(--accent)] mb-1 tracking-[0.2em] font-black">
+                        {folders.find(f => f.id === (note?.folder_id || folderId))?.name || 'Uncategorized'}
+                    </div>
                     <div className="text-[10px] font-mono text-[var(--text-secondary)] mb-4">
                         {note.updated_at && note.updated_at !== "0001-01-01T00:00:00Z" ? new Date(note.updated_at).toLocaleString() : 'New Draft'}
                     </div>

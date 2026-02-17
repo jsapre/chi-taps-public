@@ -17,22 +17,24 @@ export default function Technology() {
                 <div className="p-8 bg-[var(--bg-app)]/50 rounded-3xl border border-[var(--border-main)] shadow-sm hover:border-[var(--accent)] transition-all group">
                     <h2 className="text-xl font-black mb-5 text-[var(--text-main)] uppercase tracking-widest group-hover:text-[var(--accent)] transition-colors">Backend Core</h2>
                     <ul className="space-y-3 text-sm text-[var(--text-secondary)]">
-                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">Go:</strong> High-performance backend logic.</li>
-                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">Chi Router:</strong> Lightweight routing for Go.</li>
-                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">SQLite:</strong> Reliable embedded storage.</li>
-                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">FTS5:</strong> Instant full-text search.</li>
+                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">Go Stdlib:</strong> High-performance HTTP 2.0 compatible routing.</li>
+                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">Hexagonal:</strong> Clean architecture for maximum testability.</li>
+                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">SQLite Shards:</strong> Horizontal storage scaling and reliability.</li>
+                        <li className="flex gap-2 items-center"><div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]"></div><strong className="text-[var(--text-main)] font-black uppercase text-[10px] tracking-widest w-24 shrink-0">FTS5:</strong> Instant full-text search integrated with search highlights.</li>
                     </ul>
                 </div>
                 <div className="p-8 bg-[var(--bg-app)]/50 rounded-3xl border border-[var(--border-main)] shadow-sm hover:border-[var(--accent)] transition-all group lg:col-span-2">
                     <h2 className="text-xl font-black mb-5 text-[var(--text-main)] uppercase tracking-widest group-hover:text-[var(--accent)] transition-colors">Security Architecture</h2>
                     <p className="text-sm text-[var(--text-secondary)] font-medium mb-4">
-                        A robust, stateless architecture ensuring maximum security and scalability.
+                        A defense-in-depth security model ensuring privacy and protection at every layer.
                     </p>
                     <div className="flex flex-wrap gap-4">
-                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">Argon2 Hashing</span>
+                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">AES-256-GCM Encryption</span>
+                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">PBKDF2 Key Derivation</span>
+                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">Bcrypt Pwd Hashing</span>
                         <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">JWT Auth</span>
-                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">CSRF Protection</span>
-                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">Session Logic</span>
+                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">Rate Limiting</span>
+                        <span className="px-3 py-1 bg-[var(--bg-app)] border border-[var(--border-main)] rounded-full text-[10px] font-black uppercase text-[var(--accent)] tracking-widest">SSL In-Flight Encryption</span>
                     </div>
                 </div>
             </div>
