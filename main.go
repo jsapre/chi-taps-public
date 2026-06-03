@@ -10,8 +10,9 @@ import (
 
 	"github.com/natefinch/lumberjack/v3"
 	"tnchi.com/goweb/config"
+	"tnchi.com/goweb/internal/adapters/dynamodb"
 	adapterHTTP "tnchi.com/goweb/internal/adapters/http"
-	"tnchi.com/goweb/internal/adapters/sqlite"
+	"tnchi.com/goweb/internal/adapters/s3"
 	"tnchi.com/goweb/internal/core/services"
 	"tnchi.com/goweb/internal/middleware"
 )
@@ -73,12 +74,26 @@ func main() {
 	initLogger(cfg)
 
 	// 2. Initialize Adapters (Driven)
-	repoAdapter, err := sqlite.NewAdapter(&cfg)
+	s3Adapter, err := s3.NewAdapter(cfg.AWSRegion, cfg.S3BucketName, cfg.AWSAccessKeyID, cfg.AWSSecretAccessKey)
 	if err != nil {
-		slog.Error("Failed to init sqlite adapter", "error", err)
+		slog.Error("Failed to init s3 adapter", "error", err)
 		os.Exit(1)
 	}
-	defer repoAdapter.Close()
+
+	repoAdapter, err := dynamodb.NewAdapter(
+		cfg.AWSRegion,
+		cfg.DynamoDBTableUsers,
+		cfg.DynamoDBTableFolders,
+		cfg.DynamoDBTableNotes,
+		cfg.UserQuota,
+		s3Adapter,
+		cfg.AWSAccessKeyID,
+		cfg.AWSSecretAccessKey,
+	)
+	if err != nil {
+		slog.Error("Failed to init dynamodb adapter", "error", err)
+		os.Exit(1)
+	}
 
 	// 3. Initialize Services (Core)
 	// Inject repository adapter as realization of ports

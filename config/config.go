@@ -27,6 +27,15 @@ type Config struct {
 	LogLevel             string   `json:"log_level"`
 	MasterKey            string   `json:"master_key"` // 32 chars
 	UserQuota            int64    `json:"user_quota"`
+
+	// AWS Configuration
+	AWSRegion            string `json:"aws_region"`
+	AWSAccessKeyID       string `json:"aws_access_key_id"`
+	AWSSecretAccessKey   string `json:"aws_secret_access_key"`
+	DynamoDBTableUsers   string `json:"dynamodb_table_users"`
+	DynamoDBTableFolders string `json:"dynamodb_table_folders"`
+	DynamoDBTableNotes   string `json:"dynamodb_table_notes"`
+	S3BucketName         string `json:"s3_bucket_name"`
 }
 
 var _cfg *Config
@@ -93,6 +102,29 @@ func loadConfig() (*Config, error) {
 		}
 	}
 
+	// AWS overrides
+	if val := os.Getenv("AWS_REGION"); val != "" {
+		cfg.AWSRegion = val
+	}
+	if val := os.Getenv("AWS_ACCESS_KEY_ID"); val != "" {
+		cfg.AWSAccessKeyID = val
+	}
+	if val := os.Getenv("AWS_SECRET_ACCESS_KEY"); val != "" {
+		cfg.AWSSecretAccessKey = val
+	}
+	if val := os.Getenv("DYNAMODB_TABLE_USERS"); val != "" {
+		cfg.DynamoDBTableUsers = val
+	}
+	if val := os.Getenv("DYNAMODB_TABLE_FOLDERS"); val != "" {
+		cfg.DynamoDBTableFolders = val
+	}
+	if val := os.Getenv("DYNAMODB_TABLE_NOTES"); val != "" {
+		cfg.DynamoDBTableNotes = val
+	}
+	if val := os.Getenv("S3_BUCKET_NAME"); val != "" {
+		cfg.S3BucketName = val
+	}
+
 	// Ensure data directory exists for DBPaths
 	for _, path := range cfg.DBPaths {
 		dir := filepath.Dir(path)
@@ -150,8 +182,22 @@ func (c *Config) Validate() error {
 	if c.LogLevel == "" {
 		return fmt.Errorf("config: log_level is required")
 	}
-	if len(c.DBPaths) == 0 {
-		return fmt.Errorf("config: db_paths is required")
+	if len(c.DBPaths) == 0 && c.DynamoDBTableUsers == "" {
+		return fmt.Errorf("config: db_paths or DynamoDB configuration is required")
 	}
+
+	// Validate AWS config if any DynamoDB table is set
+	if c.DynamoDBTableUsers != "" {
+		if c.AWSRegion == "" {
+			return fmt.Errorf("config: AWS_REGION is required for DynamoDB")
+		}
+		if c.DynamoDBTableFolders == "" || c.DynamoDBTableNotes == "" {
+			return fmt.Errorf("config: All DynamoDB tables (users, folders, notes) must be configured")
+		}
+		if c.S3BucketName == "" {
+			return fmt.Errorf("config: S3_BUCKET_NAME is required")
+		}
+	}
+
 	return nil
 }

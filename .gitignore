@@ -14,10 +14,15 @@ release*
 **/*.gz
 **/*.tgz
 # User Specific
+**/*.bak
 .env
 data/
 **/logs/
 **/*.log
 config.json
 cloud-setup/
-
+*.wav
+.mypy_cache
+**/iam_policy.json
+**/deploy/
+**/.DS_Store
